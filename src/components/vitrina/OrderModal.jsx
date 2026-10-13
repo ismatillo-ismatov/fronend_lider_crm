@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { ordersService } from '../../services/ordersService';
-import { X, CheckCircle2, ShoppingCart, User, Phone, DollarSign, AlertCircle, LogIn, Loader2 } from 'lucide-react';
+import { X, CheckCircle2, ShoppingCart, User, Phone, DollarSign, AlertCircle, LogIn, Loader2, Package } from 'lucide-react';
+import { getProductImageUrl } from '../../utils/imageUrl';
 
 export default function OrderModal({ product, onClose, onSuccess }) {
   const { isAuthenticated, setIsLoginModalOpen } = useAuth();
@@ -121,15 +122,28 @@ export default function OrderModal({ product, onClose, onSuccess }) {
         ) : (
           <form onSubmit={handleSubmit} className="p-6 space-y-4">
             {/* Product summary card */}
-            <div className="p-3.5 bg-blue-50/70 border border-blue-100 rounded-xl flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold text-blue-900">{product.name_uz}</p>
-                <p className="text-[11px] text-blue-700">
-                  Kategoriya: {product.category?.name_uz || 'Umumiy'}
-                </p>
+            <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl flex items-center justify-between gap-3">
+              <div className="flex items-center space-x-3">
+                <div className="w-12 h-12 rounded-lg bg-white border border-blue-100 flex items-center justify-center overflow-hidden shrink-0">
+                  {getProductImageUrl(product.image) ? (
+                    <img
+                      src={getProductImageUrl(product.image)}
+                      alt={product.name_uz}
+                      className="w-full h-full object-contain p-1"
+                    />
+                  ) : (
+                    <Package className="w-6 h-6 text-blue-500" />
+                  )}
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-blue-900 line-clamp-1">{product.name_uz}</p>
+                  <p className="text-[11px] text-blue-700">
+                    Kategoriya: {product.category?.name_uz || 'Umumiy'}
+                  </p>
+                </div>
               </div>
-              <div className="text-right">
-                <span className="text-xs text-blue-600 font-bold">Narxi:</span>
+              <div className="text-right shrink-0">
+                <span className="text-[11px] text-blue-600 font-bold block">Narxi:</span>
                 <p className="text-sm font-extrabold text-blue-900">{Number(product.price).toLocaleString()} $</p>
               </div>
             </div>

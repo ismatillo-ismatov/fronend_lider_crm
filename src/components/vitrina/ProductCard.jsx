@@ -1,23 +1,39 @@
-import React from 'react';
-import { Package, TrendingUp, CheckCircle, ArrowRight } from 'lucide-react';
+import React, { useState } from 'react';
+import { Package, TrendingUp, CheckCircle, ArrowRight, ImageOff } from 'lucide-react';
+import { getProductImageUrl } from '../../utils/imageUrl';
 
 export default function ProductCard({ product, onOrderClick }) {
   const categoryName = product.category?.name_uz || 'Umumiy';
+  const imageUrl = getProductImageUrl(product.image);
+  const [imageError, setImageError] = useState(false);
 
   return (
     <div className="group bg-white rounded-2xl border border-slate-200 hover:border-blue-300 hover:shadow-xl hover:shadow-blue-500/5 transition-all duration-300 flex flex-col overflow-hidden">
-      {/* Top Banner / Image Placeholder */}
-      <div className="relative h-44 bg-gradient-to-tr from-slate-100 to-slate-50 flex items-center justify-center p-6 border-b border-slate-100 group-hover:from-blue-50/50 group-hover:to-indigo-50/30 transition-colors">
-        <div className="w-20 h-20 rounded-2xl bg-white shadow-md flex items-center justify-center text-blue-600 group-hover:scale-105 transition-transform">
-          <Package className="w-10 h-10" />
-        </div>
-        <div className="absolute top-3 left-3">
-          <span className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white/90 backdrop-blur-xs text-slate-700 shadow-2xs border border-slate-200">
+      {/* Top Banner / Product Image */}
+      <div className="relative h-48 bg-gradient-to-tr from-slate-100 to-slate-50 flex items-center justify-center border-b border-slate-100 overflow-hidden">
+        {imageUrl && !imageError ? (
+          <img
+            src={imageUrl}
+            alt={product.name_uz}
+            onError={() => setImageError(true)}
+            className="w-full h-full object-contain p-2 group-hover:scale-105 transition-transform duration-300 bg-white"
+          />
+        ) : (
+          <div className="w-20 h-20 rounded-2xl bg-white shadow-md flex items-center justify-center text-blue-600 group-hover:scale-105 transition-transform">
+            <Package className="w-10 h-10" />
+          </div>
+        )}
+
+        {/* Category badge */}
+        <div className="absolute top-3 left-3 z-10">
+          <span className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white/95 backdrop-blur-xs text-slate-700 shadow-2xs border border-slate-200">
             {categoryName}
           </span>
         </div>
+
+        {/* Status badge */}
         {product.is_active && (
-          <div className="absolute top-3 right-3 flex items-center space-x-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-medium">
+          <div className="absolute top-3 right-3 z-10 flex items-center space-x-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-medium shadow-2xs">
             <CheckCircle className="w-3 h-3 text-emerald-600" />
             <span>Sotuvda</span>
           </div>
