@@ -1,6 +1,15 @@
 import axios from 'axios';
 
-// Vite proxy orqali /api ga yo'naltiriladi
+// 1. Ochiq API'lar uchun instansiya (Vitrina: Mahsulotlar va Kategoriyalar)
+// Token talab qilinmaydi va eskirgan tokenlar tufayli 401 xatolik bermaydi.
+export const publicApi = axios.create({
+  baseURL: '',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+// 2. Yopiq API'lar uchun instansiya (CRM, Buyurtmalar, Statuslar)
 const api = axios.create({
   baseURL: '',
   headers: {
@@ -8,7 +17,7 @@ const api = axios.create({
   },
 });
 
-// So'rov yuborilganda avtomatik ravishda JWT tokenni qo'shish
+// So'rov yuborilganda JWT tokenni qo'shish
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('access_token');
@@ -20,13 +29,18 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Agar 401 Unauthorized xatolik kelsa (token eskirgan bo'lsa)
+// Agar token eskirgan yoki yaroqsiz bo'lsa (401 xatolik)
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      // Agar token muddati tugagan bo'lsa
-      console.warn('Avtorizatsiya xatosi: Token yaroqsiz yoki muddati tugagan.');
+      console.warn('Avtorizatsiya muddati tugagan. Eskirgan token tozalanmoqda...');
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      localStorage.removeItem('username');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('auth:unauthorized'));
+      }
     }
     return Promise.reject(error);
   }

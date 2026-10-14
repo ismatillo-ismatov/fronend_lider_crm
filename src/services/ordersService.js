@@ -14,6 +14,12 @@ export const ordersService = {
     return response.data;
   },
 
+  // Dashboard statistikasi va moliyaviy balanslar (GET /api/orders/dashboard/)
+  getDashboardStats: async () => {
+    const response = await api.get('/api/orders/dashboard/');
+    return response.data;
+  },
+
   // Buyurtma holatini yoki kuryerini o'zgartirish (PATCH)
   // Namuna: { status: 'ready', courier: 3 }
   updateOrder: async (id, data) => {

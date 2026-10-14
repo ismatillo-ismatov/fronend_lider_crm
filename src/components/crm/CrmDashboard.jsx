@@ -23,6 +23,8 @@ import {
   AlertCircle,
   DollarSign,
   Package,
+  Wallet,
+  Banknote,
 } from 'lucide-react';
 
 const STATUS_CONFIG = {
@@ -34,26 +36,40 @@ const STATUS_CONFIG = {
   returned: { label: 'Qaytarilgan', bg: 'bg-red-100', text: 'text-red-700', border: 'border-red-200' },
 };
 
-export default function CrmDashboard() {
+export default function CrmDashboard({ initialTab = 'all' }) {
   const { isAuthenticated, user, setIsLoginModalOpen } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const [activeStatusTab, setActiveStatusTab] = useState('all');
+  const [activeStatusTab, setActiveStatusTab] = useState(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveStatusTab(initialTab);
+    }
+  }, [initialTab]);
 
   // Modals
   const [selectedOrderForStatus, setSelectedOrderForStatus] = useState(null);
   const [selectedOrderForHistory, setSelectedOrderForHistory] = useState(null);
+
+  const [dashboardData, setDashboardData] = useState(null);
 
   const fetchOrders = async () => {
     if (!isAuthenticated) return;
     setLoading(true);
     setError(null);
     try {
-      const data = await ordersService.getOrders();
-      setOrders(Array.isArray(data) ? data : []);
+      const [ordersData, dashData] = await Promise.all([
+        ordersService.getOrders(),
+        ordersService.getDashboardStats().catch(() => null),
+      ]);
+      setOrders(Array.isArray(ordersData) ? ordersData : []);
+      if (dashData) {
+        setDashboardData(dashData);
+      }
     } catch (err) {
       console.error(err);
       if (err.response?.status === 401) {
@@ -98,15 +114,22 @@ export default function CrmDashboard() {
     );
   }
 
-  // Calculate statistics
-  const totalCount = orders.length;
-  const newCount = orders.filter((o) => o.status === 'new').length;
-  const readyCount = orders.filter((o) => o.status === 'ready').length;
-  const deliveringCount = orders.filter((o) => o.status === 'delivering').length;
-  const archivedCount = orders.filter((o) => o.status === 'archived').length;
-  const holdCount = orders.filter((o) => o.status === 'hold').length;
-  const returnedCount = orders.filter((o) => o.status === 'returned').length;
+  // Calculate statistics from official dashboard API with fallback
+  const stats = dashboardData?.statistics || {};
+  const finances = dashboardData?.finances || {};
 
+  const totalCount = stats.total_orders ?? orders.length;
+  const newCount = stats.new_orders ?? orders.filter((o) => o.status === 'new').length;
+  const readyCount = stats.ready_orders ?? orders.filter((o) => o.status === 'ready').length;
+  const deliveringCount =
+    (stats.deliveriting_orders ?? stats.delivering_orders) ??
+    orders.filter((o) => o.status === 'delivering').length;
+  const archivedCount = stats.archived_orders ?? orders.filter((o) => o.status === 'archived').length;
+  const holdCount = stats.hold_orders ?? orders.filter((o) => o.status === 'hold').length;
+  const returnedCount = stats.returned_orders ?? orders.filter((o) => o.status === 'returned').length;
+
+  const mainBalance = Number(finances.main_balances ?? 0);
+  const holdBalance = Number(finances.hold_balance ?? 0);
   const totalSum = orders.reduce((sum, o) => sum + (parseFloat(o.price) || 0), 0);
 
   // Filter orders
@@ -152,62 +175,111 @@ export default function CrmDashboard() {
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
+      {/* Financial Overview Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-5 rounded-2xl shadow-sm flex items-center justify-between">
+          <div className="space-y-1">
+            <span className="text-xs font-semibold text-emerald-100 uppercase tracking-wider">
+              Asosiy Balans (Moliya)
+            </span>
+            <p className="text-3xl font-black">{mainBalance.toLocaleString()} $</p>
+            <p className="text-[11px] text-emerald-200">Arxivlangan buyurtmalar ulushi</p>
+          </div>
+          <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center backdrop-blur-xs">
+            <Wallet className="w-6 h-6 text-white" />
+          </div>
+        </div>
+
+        <div className="bg-gradient-to-br from-amber-500 to-orange-600 text-white p-5 rounded-2xl shadow-sm flex items-center justify-between">
+          <div className="space-y-1">
+            <span className="text-xs font-semibold text-amber-100 uppercase tracking-wider">
+              Hold Balans (Muzlatilgan)
+            </span>
+            <p className="text-3xl font-black">{holdBalance.toLocaleString()} $</p>
+            <p className="text-[11px] text-amber-100">Yetkazilayotgan / faol buyurtmalar</p>
+          </div>
+          <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center backdrop-blur-xs">
+            <Banknote className="w-6 h-6 text-white" />
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between">
+          <div className="space-y-1">
+            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+              Jami Aylanma Summasi
+            </span>
+            <p className="text-3xl font-black text-slate-900">{totalSum.toLocaleString()} $</p>
+            <p className="text-[11px] text-slate-400">barcha buyurtmalar narxi</p>
+          </div>
+          <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center">
+            <DollarSign className="w-6 h-6" />
+          </div>
+        </div>
+      </div>
+
+      {/* Orders Status KPI Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs space-y-1">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-medium">Jami</span>
-            <Package className="w-4 h-4 text-blue-600" />
+            <Package className="w-3.5 h-3.5 text-blue-600" />
           </div>
-          <p className="text-2xl font-black text-slate-900">{totalCount}</p>
-          <p className="text-[11px] text-slate-400">barcha buyurtmalar</p>
+          <p className="text-xl font-black text-slate-900">{totalCount}</p>
+          <p className="text-[10px] text-slate-400">barcha</p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-blue-100 bg-blue-50/20 shadow-2xs space-y-1">
+        <div className="bg-blue-50/40 border border-blue-100 p-3.5 rounded-xl shadow-2xs space-y-1">
           <div className="flex items-center justify-between text-blue-700">
             <span className="text-xs font-medium">Yangi</span>
-            <Clock className="w-4 h-4 text-blue-600" />
+            <Clock className="w-3.5 h-3.5 text-blue-600" />
           </div>
-          <p className="text-2xl font-black text-blue-700">{newCount}</p>
-          <p className="text-[11px] text-blue-600/70">ko'rib chiqilishi kerak</p>
+          <p className="text-xl font-black text-blue-700">{newCount}</p>
+          <p className="text-[10px] text-blue-600/70">yangi tushgan</p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-amber-100 bg-amber-50/20 shadow-2xs space-y-1">
+        <div className="bg-amber-50/40 border border-amber-100 p-3.5 rounded-xl shadow-2xs space-y-1">
           <div className="flex items-center justify-between text-amber-700">
             <span className="text-xs font-medium">Tayyor</span>
-            <CheckCircle className="w-4 h-4 text-amber-600" />
+            <CheckCircle className="w-3.5 h-3.5 text-amber-600" />
           </div>
-          <p className="text-2xl font-black text-amber-700">{readyCount}</p>
-          <p className="text-[11px] text-amber-600/70">kuryerga tayyor</p>
+          <p className="text-xl font-black text-amber-700">{readyCount}</p>
+          <p className="text-[10px] text-amber-600/70">kuryerga tayyor</p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-purple-100 bg-purple-50/20 shadow-2xs space-y-1">
+        <div className="bg-purple-50/40 border border-purple-100 p-3.5 rounded-xl shadow-2xs space-y-1">
           <div className="flex items-center justify-between text-purple-700">
             <span className="text-xs font-medium">Yetkazilmoqda</span>
-            <Truck className="w-4 h-4 text-purple-600" />
+            <Truck className="w-3.5 h-3.5 text-purple-600" />
           </div>
-          <p className="text-2xl font-black text-purple-700">{deliveringCount}</p>
-          <p className="text-[11px] text-purple-600/70">yo'lda</p>
+          <p className="text-xl font-black text-purple-700">{deliveringCount}</p>
+          <p className="text-[10px] text-purple-600/70">yo'lda</p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-emerald-100 bg-emerald-50/20 shadow-2xs space-y-1">
+        <div className="bg-orange-50/40 border border-orange-100 p-3.5 rounded-xl shadow-2xs space-y-1">
+          <div className="flex items-center justify-between text-orange-700">
+            <span className="text-xs font-medium">Hold</span>
+            <Clock className="w-3.5 h-3.5 text-orange-600" />
+          </div>
+          <p className="text-xl font-black text-orange-700">{holdCount}</p>
+          <p className="text-[10px] text-orange-600/70">kutilmoqda</p>
+        </div>
+
+        <div className="bg-emerald-50/40 border border-emerald-100 p-3.5 rounded-xl shadow-2xs space-y-1">
           <div className="flex items-center justify-between text-emerald-700">
             <span className="text-xs font-medium">Arxiv</span>
-            <CheckCircle className="w-4 h-4 text-emerald-600" />
+            <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
           </div>
-          <p className="text-2xl font-black text-emerald-700">{archivedCount}</p>
-          <p className="text-[11px] text-emerald-600/70">yakunlangan</p>
+          <p className="text-xl font-black text-emerald-700">{archivedCount}</p>
+          <p className="text-[10px] text-emerald-600/70">yakunlangan</p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-medium">Tushum ($)</span>
-            <DollarSign className="w-4 h-4 text-emerald-600" />
+        <div className="bg-red-50/40 border border-red-100 p-3.5 rounded-xl shadow-2xs space-y-1">
+          <div className="flex items-center justify-between text-red-700">
+            <span className="text-xs font-medium">Qaytarilgan</span>
+            <RotateCcw className="w-3.5 h-3.5 text-red-600" />
           </div>
-          <p className="text-2xl font-black text-emerald-600">
-            {totalSum > 999 ? `${(totalSum / 1000).toFixed(1)}k` : totalSum.toFixed(0)}
-          </p>
-          <p className="text-[11px] text-slate-400">jami summa</p>
+          <p className="text-xl font-black text-red-700">{returnedCount}</p>
+          <p className="text-[10px] text-red-600/70">bekor qilingan</p>
         </div>
       </div>
 

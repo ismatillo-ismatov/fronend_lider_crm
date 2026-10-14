@@ -14,6 +14,13 @@ export const AuthProvider = ({ children }) => {
       setUser(stored);
     }
     setLoading(false);
+
+    const handleUnauthorized = () => {
+      setUser(null);
+    };
+
+    window.addEventListener('auth:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
   }, []);
 
   const login = async (username, password) => {

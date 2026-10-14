@@ -140,6 +140,11 @@ export default function OrderModal({ product, onClose, onSuccess }) {
                   <p className="text-[11px] text-blue-700">
                     Kategoriya: {product.category?.name_uz || 'Umumiy'}
                   </p>
+                  {product.description && (
+                    <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
+                      {product.description}
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="text-right shrink-0">

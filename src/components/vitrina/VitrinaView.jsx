@@ -4,7 +4,7 @@ import ProductCard from './ProductCard';
 import OrderModal from './OrderModal';
 import { Search, SlidersHorizontal, Loader2, AlertCircle, ShoppingBag, RefreshCw } from 'lucide-react';
 
-export default function VitrinaView({ onOrderPlaced }) {
+export default function VitrinaView({ onOrderPlaced, onSelectProduct }) {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -160,6 +160,7 @@ export default function VitrinaView({ onOrderPlaced }) {
               key={prod.id}
               product={prod}
               onOrderClick={(p) => setOrderingProduct(p)}
+              onDetailClick={(id) => onSelectProduct && onSelectProduct(id)}
             />
           ))}
         </div>
