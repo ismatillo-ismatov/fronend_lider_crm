@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { X, Lock, User, AlertCircle, Loader2 } from 'lucide-react';
+import { X, Lock, User, AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
 
 export default function LoginModal() {
   const { isLoginModalOpen, setIsLoginModalOpen, login } = useAuth();
@@ -28,7 +28,7 @@ export default function LoginModal() {
     } catch (err) {
       console.error(err);
       if (err.response?.status === 401) {
-        setError('Login yoki parol noto\'g\'ri kiritildi');
+        setError("Login yoki parol noto'g'ri kiritildi");
       } else {
         setError(err.response?.data?.detail || 'Serverga ulanishda xatolik yuz berdi');
       }
@@ -38,22 +38,22 @@ export default function LoginModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+      <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white">
+        <div className="flex items-center justify-between px-6 py-5 bg-slate-950 text-white">
           <div className="flex items-center space-x-3">
-            <div className="p-2 bg-white/10 rounded-xl backdrop-blur-xs">
-              <Lock className="w-5 h-5" />
+            <div className="p-2.5 bg-emerald-600 rounded-2xl shadow-lg shadow-emerald-600/30">
+              <ShieldCheck className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h3 className="font-semibold text-lg leading-tight">CRM Tizimiga Kirish</h3>
-              <p className="text-xs text-blue-100">Operator / Kuryer autentifikatsiyasi</p>
+              <h3 className="font-extrabold text-base leading-tight">Xodimlar Avtorizatsiyasi</h3>
+              <p className="text-xs text-slate-400">LiderMarket CRM tizimiga kirish</p>
             </div>
           </div>
           <button
             onClick={() => setIsLoginModalOpen(false)}
-            className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -62,15 +62,15 @@ export default function LoginModal() {
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {error && (
-            <div className="flex items-center space-x-2 p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl">
+            <div className="flex items-center space-x-2 p-3.5 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-2xl">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-              Foydalanuvchi nomi (Login)
+            <label className="text-xs font-bold text-slate-700">
+              Login (Username)
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -81,14 +81,14 @@ export default function LoginModal() {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Masalan: ismatov"
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:bg-white focus:ring-3 focus:ring-blue-100 transition-all"
+                placeholder="Masalan: admin"
+                className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium focus:outline-hidden focus:border-emerald-500 focus:bg-white focus:ring-3 focus:ring-emerald-500/10 transition-all"
               />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+            <label className="text-xs font-bold text-slate-700">
               Parol
             </label>
             <div className="relative">
@@ -101,7 +101,7 @@ export default function LoginModal() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-hidden focus:border-blue-500 focus:bg-white focus:ring-3 focus:ring-blue-100 transition-all"
+                className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium focus:outline-hidden focus:border-emerald-500 focus:bg-white focus:ring-3 focus:ring-emerald-500/10 transition-all"
               />
             </div>
           </div>
@@ -110,7 +110,7 @@ export default function LoginModal() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center space-x-2 py-3 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-medium rounded-xl shadow-lg shadow-blue-500/25 transition-all cursor-pointer"
+              className="w-full flex items-center justify-center space-x-2 py-3.5 px-4 bg-emerald-600 hover:bg-slate-900 disabled:bg-emerald-400 text-white font-extrabold text-xs sm:text-sm rounded-2xl shadow-lg shadow-emerald-600/20 transition-all cursor-pointer"
             >
               {loading ? (
                 <>
@@ -118,7 +118,7 @@ export default function LoginModal() {
                   <span>Tekshirilmoqda...</span>
                 </>
               ) : (
-                <span>Kirish (JWT Token)</span>
+                <span>Tizimga kirish</span>
               )}
             </button>
           </div>

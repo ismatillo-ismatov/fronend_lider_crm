@@ -1,88 +1,97 @@
 import React from 'react';
-import { Menu, LogOut, User, ExternalLink, Wallet } from 'lucide-react';
+import { Menu, LogOut, User, Store, BarChart3 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export default function AdminTopNavbar({
   onToggleSidebar,
   activeTitle = 'Boshqaruv Paneli',
   onGoToStore,
+  onGoToDashboard,
   finances,
 }) {
   const { user, logout } = useAuth();
 
   return (
-    <header className="sticky top-0 z-30 bg-[#222d32] text-white border-b border-[#1a2226] shadow-sm">
-      <div className="px-4 py-3 flex items-center justify-between">
+    <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-slate-200/80 shadow-2xs">
+      <div className="px-4 sm:px-6 py-3.5 flex items-center justify-between">
         {/* Left: Sidebar toggle & Title */}
         <div className="flex items-center space-x-3">
           <button
             type="button"
             onClick={onToggleSidebar}
-            className="p-1.5 rounded-md hover:bg-[#1e282c] text-[#b8c7ce] hover:text-white transition cursor-pointer"
+            className="p-2 rounded-xl hover:bg-slate-100 text-slate-600 hover:text-slate-900 transition cursor-pointer lg:hidden"
             title="Menyuni ochish/yopish"
           >
             <Menu className="w-5 h-5" />
           </button>
 
-          <div className="flex items-center space-x-2">
-            <span className="text-white font-bold text-sm tracking-wide">
-              {activeTitle}
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-600 block">
+              CRM Boshqaruv
             </span>
+            <h1 className="text-slate-900 font-extrabold text-base sm:text-lg tracking-tight leading-none m-0">
+              {activeTitle}
+            </h1>
           </div>
         </div>
 
         {/* Right: Actions, Finances & User Info */}
-        <div className="flex items-center space-x-2 sm:space-x-3">
-          {/* Live balances from dashboard endpoint */}
+        <div className="flex items-center space-x-2.5">
           {finances && (
-            <div className="hidden md:flex items-center space-x-2">
-              <div className="flex items-center space-x-1.5 px-2.5 py-1 bg-[#1a2226] border border-[#374850] rounded-md text-xs">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span className="text-slate-400">Asosiy:</span>
-                <span className="font-bold text-emerald-400">
-                  {Number(finances.main_balances ?? 0).toLocaleString()} $
+            <div className="hidden xl:flex items-center space-x-2">
+              <div className="flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200/80 rounded-xl text-xs">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span className="text-slate-600 font-medium">Asosiy:</span>
+                <span className="font-extrabold text-emerald-700">
+                  ${Number(finances.main_balances ?? 0).toLocaleString()}
                 </span>
               </div>
-              <div className="flex items-center space-x-1.5 px-2.5 py-1 bg-[#1a2226] border border-[#374850] rounded-md text-xs">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                <span className="text-slate-400">Hold:</span>
-                <span className="font-bold text-amber-400">
-                  {Number(finances.hold_balance ?? 0).toLocaleString()} $
+              <div className="flex items-center space-x-1.5 px-3 py-1.5 bg-amber-50 border border-amber-200/80 rounded-xl text-xs">
+                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                <span className="text-slate-600 font-medium">Hold:</span>
+                <span className="font-extrabold text-amber-700">
+                  ${Number(finances.hold_balance ?? 0).toLocaleString()}
                 </span>
               </div>
             </div>
           )}
 
-          {/* View storefront link */}
+          {onGoToDashboard && (
+            <button
+              type="button"
+              onClick={onGoToDashboard}
+              className="hidden sm:inline-flex items-center space-x-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Dashboard</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onGoToStore}
-            className="hidden sm:inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#374850] hover:bg-[#445862] text-[#b8c7ce] hover:text-white text-xs font-medium rounded-md transition cursor-pointer"
-            title="Mijozlar vitrinasiga o'tish"
+            className="hidden sm:inline-flex items-center space-x-1.5 px-3.5 py-2 bg-slate-900 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl transition cursor-pointer"
           >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Do'konga o'tish</span>
+            <Store className="w-3.5 h-3.5" />
+            <span>Vitrinaga o'tish</span>
           </button>
 
-          {/* User profile */}
-          <div className="flex items-center space-x-2 bg-[#1a2226] px-3 py-1.5 rounded-md border border-[#374850]">
-            <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs">
+          <div className="flex items-center space-x-2 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200/80">
+            <div className="w-6 h-6 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-xs">
               <User className="w-3.5 h-3.5" />
             </div>
-            <span className="text-xs font-semibold text-white">
+            <span className="text-xs font-bold text-slate-800">
               {user?.username || 'Admin'}
             </span>
           </div>
 
-          {/* Logout */}
           <button
             type="button"
             onClick={logout}
-            className="flex items-center space-x-1 px-2.5 py-1.5 text-xs text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-md transition cursor-pointer"
+            className="p-2 text-red-600 hover:bg-red-50 rounded-xl transition cursor-pointer"
             title="Tizimdan chiqish"
           >
             <LogOut className="w-4 h-4" />
-            <span className="hidden sm:inline">Chiqish</span>
           </button>
         </div>
       </div>

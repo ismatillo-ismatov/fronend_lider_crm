@@ -17,8 +17,7 @@ import {
   Bookmark,
   Send,
   Search,
-  ShoppingCart,
-  CheckCircle,
+  X,
 } from 'lucide-react';
 
 export const ADMIN_MENU_ITEMS = [
@@ -55,113 +54,117 @@ export default function AdminSidebar({
 
   return (
     <>
-      {/* Mobile overlay */}
       {isOpen && (
         <div
           onClick={onClose}
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-xs lg:hidden"
         />
       )}
 
-      {/* Sidebar container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-[#222d32] text-[#b8c7ce] flex flex-col transition-transform duration-300 ease-in-out border-r border-[#1a2226] select-none ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-68 bg-slate-950 text-slate-400 flex flex-col transition-transform duration-300 ease-in-out border-r border-slate-800/80 select-none ${
           isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        {/* Brand / Profile Header */}
-        <div className="p-4 bg-[#1a2226] flex items-center space-x-3 border-b border-[#222d32]">
-          {/* Circular Logo */}
-          <div className="w-11 h-11 rounded-full bg-[#dbeafe] flex flex-col items-center justify-center text-[#1e40af] shrink-0 shadow-md p-1 border-2 border-white/20">
-            <ShoppingCart className="w-4 h-4 stroke-[2.5]" />
-            <span className="text-[7px] font-black tracking-tighter leading-none mt-0.5">
-              LIDERSHOP.UZ
-            </span>
-          </div>
-
-          {/* Admin Title & Status */}
-          <div className="overflow-hidden">
-            <h2 className="text-white font-bold text-sm leading-tight truncate">
-              LiderShopAdmin
-            </h2>
-            <div className="flex items-center space-x-1.5 mt-1">
-              <span className="w-2 h-2 rounded-full bg-[#00a65a] animate-pulse" />
-              <span className="text-xs text-[#8aa4af]">Online</span>
+        {/* Brand Header */}
+        <div className="p-5 flex items-center justify-between border-b border-slate-800/80">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white font-black text-base shadow-lg shadow-emerald-600/20">
+              L
+            </div>
+            <div>
+              <h2 className="text-white font-extrabold text-sm tracking-tight leading-none">
+                Lider<span className="text-emerald-400">CRM</span>
+              </h2>
+              <div className="flex items-center space-x-1.5 mt-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                  Boshqaruv Markazi
+                </span>
+              </div>
             </div>
           </div>
+
+          <button
+            onClick={onClose}
+            className="lg:hidden text-slate-400 hover:text-white p-1"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
         {/* Search input */}
-        <div className="p-3 border-b border-[#1a2226]">
+        <div className="p-3.5 border-b border-slate-800/80">
           <div className="relative">
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Qidirish..."
-              className="w-full bg-[#374850] text-[#b8c7ce] placeholder-[#8aa4af] text-xs px-3 py-2 pr-8 rounded-md focus:outline-hidden focus:bg-[#3f525c] focus:text-white transition-colors"
+              placeholder="Bo'lim qidirish..."
+              className="w-full bg-slate-900 border border-slate-800 text-slate-200 placeholder-slate-500 text-xs font-medium px-3.5 py-2.5 pr-8 rounded-xl focus:outline-hidden focus:border-emerald-500/60 focus:text-white transition-colors"
             />
-            <Search className="w-3.5 h-3.5 text-[#8aa4af] absolute right-2.5 top-2.5 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute right-3 top-3 pointer-events-none" />
           </div>
         </div>
 
-        {/* Main Navigation Header */}
-        <div className="px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-[#4b646f] bg-[#1a2226]">
-          MAIN NAVIGATION
+        {/* Section title */}
+        <div className="px-5 pt-4 pb-2 text-[10px] font-extrabold uppercase tracking-widest text-slate-500">
+          Modullar Ro'yxati
         </div>
 
         {/* Nav List */}
-        <nav className="flex-1 overflow-y-auto py-1 scrollbar-thin scrollbar-thumb-slate-700">
-          <ul className="space-y-0.5">
-            {filteredItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeMenu === item.id;
-              const badge = item.badgeKey ? stats[item.badgeKey] : null;
+        <nav className="flex-1 overflow-y-auto px-3 pb-4 space-y-1">
+          {filteredItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeMenu === item.id;
+            const badge = item.badgeKey ? stats[item.badgeKey] : null;
 
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveMenu(item.id);
-                      if (onClose) onClose();
-                    }}
-                    className={`w-full flex items-center justify-between px-4 py-2.5 text-xs font-normal transition-all cursor-pointer text-left ${
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveMenu(item.id);
+                  if (onClose) onClose();
+                }}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-all cursor-pointer text-left ${
+                  isActive
+                    ? 'bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-600/20'
+                    : 'text-slate-400 hover:bg-slate-900 hover:text-white font-medium'
+                }`}
+              >
+                <div className="flex items-center space-x-3 truncate">
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${
+                      isActive ? 'text-white' : 'text-slate-500'
+                    }`}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </div>
+
+                {badge !== null && badge !== undefined && badge > 0 && (
+                  <span
+                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
                       isActive
-                        ? 'bg-[#1d2931] text-white font-semibold border-l-4 border-[#00a65a]'
-                        : 'hover:bg-[#1e282c] hover:text-white'
+                        ? 'bg-white text-emerald-700'
+                        : item.id === 'returned_orders'
+                        ? 'bg-red-500/20 text-red-400 border border-red-500/30'
+                        : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                     }`}
                   >
-                    <div className="flex items-center space-x-3 truncate">
-                      <Icon
-                        className={`w-4 h-4 shrink-0 ${
-                          isActive ? 'text-white' : 'text-[#8aa4af]'
-                        }`}
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </div>
-
-                    {badge !== null && badge !== undefined && badge > 0 && (
-                      <span
-                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                          item.id === 'returned_orders'
-                            ? 'bg-red-500 text-white'
-                            : 'bg-emerald-500 text-white'
-                        }`}
-                      >
-                        {badge}
-                      </span>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+                    {badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </nav>
 
-        {/* Footer info in sidebar */}
-        <div className="p-3 text-[11px] text-[#4b646f] border-t border-[#1a2226] text-center bg-[#1a2226]">
-          <span>LiderShop CRM v1.0</span>
+        <div className="p-4 text-[11px] text-slate-500 border-t border-slate-800/80 flex items-center justify-between bg-slate-950">
+          <span className="font-semibold">LiderMarket PRO</span>
+          <span className="px-2 py-0.5 rounded-md bg-slate-900 text-emerald-400 font-bold text-[10px]">
+            v2.4
+          </span>
         </div>
       </aside>
     </>

@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { ordersService } from '../../services/ordersService';
 import {
   BarChart3,
-  Calendar,
   Wallet,
   Hourglass,
   ShoppingCart,
@@ -18,7 +17,7 @@ import {
   Ban,
   PlusCircle,
   RefreshCw,
-  Loader2,
+  ArrowUpRight,
 } from 'lucide-react';
 
 export default function LiderShopDashboard({ onSelectStatus }) {
@@ -46,150 +45,154 @@ export default function LiderShopDashboard({ onSelectStatus }) {
   const stats = dashboardData?.statistics || {};
   const finances = dashboardData?.finances || {};
 
-  // Status tiles config matching the exact screenshot
   const tiles = [
     {
       id: 'all',
       title: 'Barcha buyurtmalar',
       value: stats.total_orders ?? 0,
       icon: ShoppingCart,
-      iconBg: 'bg-[#0d8a7c]',
+      badge: 'bg-slate-900 text-white',
     },
     {
       id: 'new',
       title: 'Yangi buyurtmalar',
       value: stats.new_orders ?? 0,
       icon: PlusCircle,
-      iconBg: 'bg-[#1b44c8]',
+      badge: 'bg-emerald-600 text-white',
     },
     {
       id: 'delivering',
-      title: 'Yetkazib berilayotgan buyurtmalar',
+      title: 'Yetkazilmoqda',
       value: stats.deliveriting_orders ?? stats.delivering_orders ?? 0,
       icon: Truck,
-      iconBg: 'bg-[#6b21a8]',
+      badge: 'bg-teal-600 text-white',
     },
     {
       id: 'archived',
       title: 'Sotilgan buyurtmalar',
       value: stats.archived_orders ?? 0,
       icon: Check,
-      iconBg: 'bg-[#059669]',
+      badge: 'bg-emerald-500 text-white',
     },
     {
       id: 'returned',
       title: 'Qaytarilgan buyurtmalar',
       value: stats.returned_orders ?? 0,
       icon: CornerUpLeft,
-      iconBg: 'bg-[#dc2626]',
+      badge: 'bg-red-600 text-white',
     },
     {
       id: 'courier_delivered',
       title: 'Kuryer yetkazdi',
       value: 0,
       icon: CheckCircle2,
-      iconBg: 'bg-[#0d8a7c]',
+      badge: 'bg-emerald-700 text-white',
     },
     {
       id: 'courier_returned',
       title: 'Kuryer qaytardi',
       value: 0,
       icon: RotateCcw,
-      iconBg: 'bg-[#dc2626]',
+      badge: 'bg-rose-600 text-white',
     },
     {
       id: 'ready',
-      title: 'Ready to delivery orders',
+      title: 'Yetkazishga tayyor',
       value: stats.ready_orders ?? 0,
       icon: CheckCheck,
-      iconBg: 'bg-[#db2777]',
+      badge: 'bg-amber-500 text-slate-950',
     },
     {
       id: 'preparing',
-      title: 'Tayyorlanmoqda buyurtmalar',
+      title: 'Tayyorlanmoqda',
       value: 0,
       icon: Settings,
-      iconBg: 'bg-[#0891b2]',
+      badge: 'bg-cyan-600 text-white',
     },
     {
       id: 'hold',
       title: 'Hold buyurtmalar',
       value: stats.hold_orders ?? 0,
       icon: Clock,
-      iconBg: 'bg-[#d97706]',
+      badge: 'bg-orange-500 text-white',
     },
     {
       id: 'postponed',
-      title: 'Keyin olinadigan buyurtmalar',
+      title: 'Keyin olinadigan',
       value: 0,
       icon: Clock,
-      iconBg: 'bg-[#475569]',
+      badge: 'bg-slate-600 text-white',
     },
     {
       id: 'archive_alt',
       title: 'Arxiv buyurtmalar',
       value: stats.archived_orders ?? 0,
       icon: Archive,
-      iconBg: 'bg-[#475569]',
+      badge: 'bg-slate-700 text-white',
     },
     {
       id: 'cancelled',
-      title: "Qayta jo'natilgan buyurtmalar",
+      title: "Qayta jo'natilgan",
       value: 0,
       icon: Ban,
-      iconBg: 'bg-[#475569]',
+      badge: 'bg-slate-500 text-white',
     },
   ];
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      {/* 1. Purple Hero Banner matching screenshot */}
-      <div className="rounded-2xl bg-gradient-to-r from-[#291771] to-[#3a2099] text-white p-6 sm:p-7 shadow-lg flex items-center justify-between">
-        <div className="space-y-1">
-          <div className="flex items-center space-x-2">
-            <BarChart3 className="w-5 h-5 text-indigo-300" />
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white m-0">
-              Dashboard
+      {/* Top Executive Hero & Date Filter */}
+      <div className="rounded-3xl bg-slate-950 text-white p-6 sm:p-8 shadow-xl border border-slate-800 space-y-6 relative overflow-hidden">
+        <div className="absolute -right-12 -top-12 w-72 h-72 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none" />
+
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center space-x-2">
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold uppercase tracking-wider border border-emerald-500/30">
+                Real-Time Analytics
+              </span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white m-0">
+              Moliyaviy va Operatsion Hisobot
             </h2>
+            <p className="text-xs text-slate-400">
+              Barcha oqimlar, balanslar va buyurtma statuslari bo'yicha jonli ko'rsatkichlar
+            </p>
           </div>
-          <p className="text-xs sm:text-sm text-indigo-200">
-            Tizim statistikasi va faollik ko'rsatkichlari
-          </p>
+
+          <button
+            onClick={fetchStats}
+            title="Yangilash"
+            className="self-start sm:self-auto flex items-center space-x-2 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer shadow-lg shadow-emerald-600/20"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <span>Yangilash</span>
+          </button>
         </div>
 
-        <button
-          onClick={fetchStats}
-          title="Yangilash"
-          className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-        </button>
-      </div>
-
-      {/* 2. Date Filter Bar matching screenshot */}
-      <div className="bg-[#141d2b] border border-[#1d293d] p-5 rounded-2xl shadow-sm">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-          <div className="md:col-span-5 space-y-1.5">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-[#7e8d9f]">
-              FROM DATE
+        {/* Date Filter Bar inside Hero */}
+        <div className="relative z-10 pt-5 border-t border-slate-800/80 grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+          <div className="md:col-span-5 space-y-1">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Boshlanish sanasi
             </label>
             <input
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="w-full bg-[#0d141f] border border-[#223044] text-xs text-white px-3.5 py-2.5 rounded-xl focus:outline-hidden focus:border-blue-500"
+              className="w-full bg-slate-900 border border-slate-800 text-xs font-semibold text-white px-3.5 py-2.5 rounded-xl focus:outline-hidden focus:border-emerald-500"
             />
           </div>
 
-          <div className="md:col-span-5 space-y-1.5">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-[#7e8d9f]">
-              TO DATE
+          <div className="md:col-span-5 space-y-1">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Tugash sanasi
             </label>
             <input
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="w-full bg-[#0d141f] border border-[#223044] text-xs text-white px-3.5 py-2.5 rounded-xl focus:outline-hidden focus:border-blue-500"
+              className="w-full bg-slate-900 border border-slate-800 text-xs font-semibold text-white px-3.5 py-2.5 rounded-xl focus:outline-hidden focus:border-emerald-500"
             />
           </div>
 
@@ -197,7 +200,7 @@ export default function LiderShopDashboard({ onSelectStatus }) {
             <button
               type="button"
               onClick={fetchStats}
-              className="flex-1 py-2.5 px-4 bg-[#1b44c8] hover:bg-[#1638a8] text-white text-xs font-bold rounded-xl transition cursor-pointer"
+              className="flex-1 py-2.5 px-4 bg-white hover:bg-emerald-400 text-slate-950 text-xs font-extrabold rounded-xl transition cursor-pointer"
             >
               Filtr
             </button>
@@ -208,7 +211,7 @@ export default function LiderShopDashboard({ onSelectStatus }) {
                 setToDate('2026-10-14');
                 fetchStats();
               }}
-              className="flex-1 py-2.5 px-4 bg-[#223044] hover:bg-[#2d3e58] text-[#8e9aa8] hover:text-white text-xs font-bold rounded-xl transition cursor-pointer"
+              className="flex-1 py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-bold rounded-xl transition cursor-pointer"
             >
               Reset
             </button>
@@ -216,55 +219,51 @@ export default function LiderShopDashboard({ onSelectStatus }) {
         </div>
       </div>
 
-      {/* 3. Two Large Balances Cards matching screenshot */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {/* Asosiy balans (Royal Blue) */}
-        <div className="relative overflow-hidden bg-[#1c2ab4] text-white p-6 rounded-2xl shadow-md flex items-center justify-between">
+      {/* Two Large Balances Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="relative overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-800 text-white p-7 rounded-3xl shadow-lg flex items-center justify-between">
           <div className="space-y-3 z-10">
-            <span className="text-xs font-medium text-blue-100 uppercase tracking-wide">
-              Asosiy balans
+            <span className="text-xs font-bold text-emerald-100 uppercase tracking-widest">
+              Asosiy balans (Yechishga tayyor)
             </span>
-            <div className="space-y-1">
-              <p className="text-4xl font-extrabold tracking-tight">
+            <div className="flex items-baseline space-x-2">
+              <p className="text-4xl sm:text-5xl font-black tracking-tight">
                 {Number(finances.main_balances ?? 0).toLocaleString()}
               </p>
-              <span className="inline-block px-2.5 py-0.5 rounded-md bg-white/15 text-[11px] font-semibold">
-                so'm
+              <span className="px-2.5 py-1 rounded-lg bg-white/15 text-xs font-bold">
+                so'm / $
               </span>
             </div>
           </div>
 
-          {/* Watermark Icon */}
-          <div className="opacity-20 pointer-events-none pr-4">
-            <Wallet className="w-20 h-20 stroke-[1.5]" />
+          <div className="opacity-20 pointer-events-none pr-2">
+            <Wallet className="w-24 h-24 stroke-[1.5]" />
           </div>
         </div>
 
-        {/* hold balans (Deep Teal) */}
-        <div className="relative overflow-hidden bg-[#0c7c6e] text-white p-6 rounded-2xl shadow-md flex items-center justify-between">
+        <div className="relative overflow-hidden bg-slate-900 text-white p-7 rounded-3xl border border-slate-800 shadow-lg flex items-center justify-between">
           <div className="space-y-3 z-10">
-            <span className="text-xs font-medium text-teal-100 uppercase tracking-wide">
-              hold balans
+            <span className="text-xs font-bold text-amber-400 uppercase tracking-widest">
+              Hold balans (Jarayondagi)
             </span>
-            <div className="space-y-1">
-              <p className="text-4xl font-extrabold tracking-tight">
+            <div className="flex items-baseline space-x-2">
+              <p className="text-4xl sm:text-5xl font-black tracking-tight text-white">
                 {Number(finances.hold_balance ?? 0).toLocaleString()}
               </p>
-              <span className="inline-block px-2.5 py-0.5 rounded-md bg-white/15 text-[11px] font-semibold">
-                so'm
+              <span className="px-2.5 py-1 rounded-lg bg-amber-400/15 text-amber-300 text-xs font-bold border border-amber-400/30">
+                so'm / $
               </span>
             </div>
           </div>
 
-          {/* Watermark Icon */}
-          <div className="opacity-20 pointer-events-none pr-4">
-            <Hourglass className="w-20 h-20 stroke-[1.5]" />
+          <div className="opacity-15 pointer-events-none pr-2 text-amber-400">
+            <Hourglass className="w-24 h-24 stroke-[1.5]" />
           </div>
         </div>
       </div>
 
-      {/* 4. Grid of 13 Status Cards (5 cols) matching screenshot */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+      {/* Grid of 13 Status Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
         {tiles.map((tile) => {
           const Icon = tile.icon;
 
@@ -272,19 +271,22 @@ export default function LiderShopDashboard({ onSelectStatus }) {
             <div
               key={tile.id}
               onClick={() => onSelectStatus && onSelectStatus(tile.id)}
-              className="bg-[#141d2b] border border-[#1d293d] hover:border-blue-500/50 p-4 rounded-2xl shadow-2xs space-y-3 cursor-pointer group transition-all"
+              className="bg-white border border-slate-200/90 hover:border-emerald-500 p-5 rounded-3xl shadow-2xs hover:shadow-xl hover:shadow-emerald-950/5 space-y-4 cursor-pointer group transition-all flex flex-col justify-between"
             >
-              <div
-                className={`w-9 h-9 rounded-xl ${tile.iconBg} text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform`}
-              >
-                <Icon className="w-4 h-4 stroke-[2.2]" />
+              <div className="flex items-center justify-between">
+                <div
+                  className={`w-10 h-10 rounded-2xl ${tile.badge} flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform`}
+                >
+                  <Icon className="w-4 h-4 stroke-[2.2]" />
+                </div>
+                <ArrowUpRight className="w-4 h-4 text-slate-300 group-hover:text-emerald-600 transition-colors" />
               </div>
 
               <div>
-                <p className="text-2xl font-black text-white group-hover:text-blue-400 transition-colors">
+                <p className="text-2xl sm:text-3xl font-black text-slate-900 group-hover:text-emerald-600 transition-colors">
                   {tile.value}
                 </p>
-                <p className="text-[11px] text-[#7e8d9f] leading-snug mt-0.5 font-medium line-clamp-2">
+                <p className="text-xs text-slate-500 leading-snug mt-1 font-bold line-clamp-2">
                   {tile.title}
                 </p>
               </div>

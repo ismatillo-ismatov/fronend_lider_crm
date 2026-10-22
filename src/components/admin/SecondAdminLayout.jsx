@@ -9,19 +9,18 @@ import ProductsAdminSection from './sections/ProductsAdminSection';
 import GlobalAuditHistory from '../crm/GlobalAuditHistory';
 import GenericAdminSection from './sections/GenericAdminSection';
 
-export default function SecondAdminLayout({ onGoToStore, onSelectProduct }) {
+export default function SecondAdminLayout({ onGoToStore, onGoToAdmin, onSelectProduct }) {
   const { isAuthenticated } = useAuth();
   const [activeMenu, setActiveMenu] = useState('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [selectedStatusFilter, setSelectedStatusFilter] = useState('all');
 
-  // If user is not authenticated, show Admin Login
   if (!isAuthenticated) {
     return <AdminLogin onGoToStore={onGoToStore} />;
   }
 
   const activeItem = LIDERSHOP_MENU_ITEMS.find((m) => m.id === activeMenu);
-  const activeTitle = activeItem ? activeItem.label : 'Dashboard';
+  const activeTitle = activeItem ? activeItem.label : 'Analitika & Moliya';
 
   const handleTileSelect = (statusId) => {
     let tab = 'all';
@@ -37,8 +36,7 @@ export default function SecondAdminLayout({ onGoToStore, onSelectProduct }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0e17] text-[#c3cdd7] flex">
-      {/* 2nd Admin Dark Sidebar matching 2nd screenshot */}
+    <div className="min-h-screen bg-[#f4f7f9] flex">
       <LiderShopSidebar
         activeMenu={activeMenu}
         setActiveMenu={(menu) => {
@@ -53,15 +51,15 @@ export default function SecondAdminLayout({ onGoToStore, onSelectProduct }) {
         onClose={() => setIsSidebarOpen(false)}
       />
 
-      {/* Main Content */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+      <div className="flex-1 lg:pl-68 flex flex-col min-w-0">
         <LiderShopHeader
           title={activeTitle}
           onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
           onGoToStore={onGoToStore}
+          onGoToAdmin={onGoToAdmin}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {activeMenu === 'dashboard' && (
             <LiderShopDashboard onSelectStatus={handleTileSelect} />
           )}
@@ -81,18 +79,18 @@ export default function SecondAdminLayout({ onGoToStore, onSelectProduct }) {
           )}
 
           {activeMenu === 'api_docs' && (
-            <div className="bg-[#141d2b] border border-[#1d293d] rounded-2xl p-8 text-center space-y-4">
-              <h2 className="text-xl font-bold text-white">Swagger API Hujjatlari</h2>
-              <p className="text-xs text-[#8e9aa8]">
-                Lider CRM backend tizimining jonli API test interfeysi
+            <div className="bg-white border border-slate-200/90 rounded-3xl p-10 text-center space-y-4 shadow-xs">
+              <h2 className="text-xl font-extrabold text-slate-900">Backend API Hujjatlari</h2>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                LiderMarket CRM tizimining `http://localhost:8000` dagi jonli REST API interfeysi
               </p>
               <a
-                href="http://localhost:8000/swagger"
+                href="http://localhost:8000/api/products/products/"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center space-x-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-lg transition"
+                className="inline-flex items-center space-x-2 px-6 py-3 bg-emerald-600 hover:bg-slate-900 text-white font-bold text-xs rounded-2xl shadow-lg shadow-emerald-600/20 transition"
               >
-                <span>Swagger UI ni ochish</span>
+                <span>API Endpointni ko'rish</span>
               </a>
             </div>
           )}

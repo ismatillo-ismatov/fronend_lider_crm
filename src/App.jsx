@@ -60,7 +60,7 @@ function AppContent() {
     setCurrentRoute(getActiveRoute());
   };
 
-  // 1-chi Admin Panel: /admin (1-chi skrinshotdagi kuryerlar, operatorlar, foydalanuvchilar paneli)
+  // 1-chi Admin Panel: /admin
   if (currentRoute === 'first_admin') {
     return (
       <FirstAdminLayout
@@ -77,7 +77,7 @@ function AppContent() {
     );
   }
 
-  // 2-chi Admin Panel: /dashboard (2-chi skrinshotdagi Dashboard, moliya, 13 ta status kartalari)
+  // 2-chi Admin Panel: /dashboard
   if (currentRoute === 'second_admin') {
     return (
       <SecondAdminLayout
@@ -85,6 +85,7 @@ function AppContent() {
           setSelectedProductId(null);
           navigateTo('/');
         }}
+        onGoToAdmin={() => navigateTo('/admin')}
         onSelectProduct={(id) => {
           setSelectedProductId(id);
           navigateTo('/');
@@ -93,14 +94,17 @@ function AppContent() {
     );
   }
 
-  // Asosiy Mijozlar Vitrinasi: / (hech qanday admin tugmasi yo'q)
+  // Asosiy Mijozlar Vitrinasi: /
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="min-h-screen bg-[#f4f7f9] flex flex-col">
       {/* Public Storefront Header */}
-      <Header onLogoClick={() => setSelectedProductId(null)} />
+      <Header
+        onLogoClick={() => setSelectedProductId(null)}
+        onNavigate={(path) => navigateTo(path)}
+      />
 
       {/* Main Showcase Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
         {selectedProductId ? (
           <ProductDetailPage
             productId={selectedProductId}
@@ -119,18 +123,36 @@ function AppContent() {
       {/* Login Modal */}
       <LoginModal />
 
-      {/* Public Storefront Footer */}
-      <footer className="bg-white border-t border-slate-200 mt-auto py-6">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
-          <div className="flex items-center space-x-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span className="font-semibold text-slate-700">LiderShop.uz</span>
-            <span>•</span>
-            <span className="text-slate-400">Barcha huquqlar himoyalangan</span>
+      {/* Modern Storefront Footer */}
+      <footer className="bg-slate-950 text-slate-400 border-t border-slate-800/80 mt-auto py-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs gap-4">
+          <div className="flex items-center space-x-3">
+            <div className="w-7 h-7 rounded-lg bg-emerald-600 flex items-center justify-center text-white font-black text-xs">
+              L
+            </div>
+            <span className="font-bold text-white text-sm">LiderMarket</span>
+            <span className="text-slate-600">•</span>
+            <span className="text-slate-400">Yagona savdo va logistika ekotizimi</span>
           </div>
 
-          <div className="text-slate-400 text-[11px]">
-            © {new Date().getFullYear()} LiderShop Onlayn Savdo Tizimi
+          <div className="flex items-center space-x-6 text-[11px]">
+            <button
+              type="button"
+              onClick={() => navigateTo('/admin')}
+              className="hover:text-emerald-400 transition cursor-pointer"
+            >
+              CRM Boshqaruv
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTo('/dashboard')}
+              className="hover:text-emerald-400 transition cursor-pointer"
+            >
+              Analitika & Moliya
+            </button>
+            <span className="text-slate-500">
+              © {new Date().getFullYear()} Barcha huquqlar himoyalangan
+            </span>
           </div>
         </div>
       </footer>

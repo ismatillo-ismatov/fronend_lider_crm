@@ -13,7 +13,7 @@ import { ordersService } from '../../services/ordersService';
 
 export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToDashboard }) {
   const { isAuthenticated } = useAuth();
-  const [activeMenu, setActiveMenu] = useState('couriers'); // Default to 'couriers' exactly as in 1st screenshot!
+  const [activeMenu, setActiveMenu] = useState('orders');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [orders, setOrders] = useState([]);
   const [dashboardData, setDashboardData] = useState(null);
@@ -30,13 +30,12 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
     }
   }, [isAuthenticated, activeMenu]);
 
-  // If user is not authenticated, show Admin Login
   if (!isAuthenticated) {
     return <AdminLogin onGoToStore={onGoToStore} />;
   }
 
   const activeItem = ADMIN_MENU_ITEMS.find((m) => m.id === activeMenu);
-  const activeTitle = activeItem ? activeItem.label : 'Kuryerlar';
+  const activeTitle = activeItem ? activeItem.label : 'Buyurtmalar';
 
   const dashStats = dashboardData?.statistics || {};
   const finances = dashboardData?.finances || null;
@@ -51,8 +50,7 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
   };
 
   return (
-    <div className="min-h-screen bg-[#ecf0f5] flex">
-      {/* 1st Admin Dark Sidebar matching 1st screenshot */}
+    <div className="min-h-screen bg-[#f4f7f9] flex">
       <AdminSidebar
         activeMenu={activeMenu}
         setActiveMenu={setActiveMenu}
@@ -61,18 +59,16 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
         stats={stats}
       />
 
-      {/* Main Content Area */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
-        {/* Top Navbar */}
+      <div className="flex-1 lg:pl-68 flex flex-col min-w-0">
         <AdminTopNavbar
           activeTitle={activeTitle}
           onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
           onGoToStore={onGoToStore}
+          onGoToDashboard={onGoToDashboard}
           finances={finances}
         />
 
-        {/* Content Body */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {activeMenu === 'couriers' && (
             <CouriersAdminSection
               orders={orders}

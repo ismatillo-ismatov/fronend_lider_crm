@@ -1,63 +1,77 @@
 import React from 'react';
-import { Menu, Search, User, LogOut, ExternalLink } from 'lucide-react';
+import { Menu, Search, User, LogOut, Store, LayoutGrid } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export default function LiderShopHeader({
   onToggleSidebar,
   title = 'Dashboard',
   onGoToStore,
+  onGoToAdmin,
 }) {
   const { user, logout } = useAuth();
 
   return (
-    <header className="sticky top-0 z-30 bg-[#0d141f] text-white border-b border-[#1a2332] px-4 sm:px-6 py-3.5">
-      <div className="flex items-center justify-between">
+    <header className="sticky top-0 z-30 bg-slate-950/85 backdrop-blur-xl text-white border-b border-slate-800/80 px-4 sm:px-6 py-4">
+      <div className="flex items-center justify-between max-w-7xl mx-auto">
         {/* Left: Hamburger & Title */}
         <div className="flex items-center space-x-4">
           <button
             type="button"
             onClick={onToggleSidebar}
-            className="p-2 rounded-xl text-[#8e9aa8] hover:text-white hover:bg-[#16202e] transition cursor-pointer"
+            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-900 transition cursor-pointer lg:hidden"
             title="Menyuni ochish/yopish"
           >
             <Menu className="w-5 h-5" />
           </button>
 
-          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-white m-0">
-            {title}
-          </h1>
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-400 block">
+              Executive Analytics
+            </span>
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white m-0">
+              {title}
+            </h1>
+          </div>
         </div>
 
-        {/* Right: Search, Go to store & Avatar */}
+        {/* Right: Quick navigation & User */}
         <div className="flex items-center space-x-3">
-          {/* Search bar */}
-          <div className="relative hidden sm:block w-64">
+          <div className="relative hidden md:block w-60">
             <input
               type="text"
-              placeholder="Qidirish..."
-              className="w-full bg-[#141d2b] border border-[#223044] text-xs text-white placeholder-[#5e6e82] px-3.5 py-2 pr-9 rounded-xl focus:outline-hidden focus:border-blue-500 transition"
+              placeholder="Tezkor qidiruv..."
+              className="w-full bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-500 px-3.5 py-2 pr-9 rounded-xl focus:outline-hidden focus:border-emerald-500/60 transition"
             />
-            <Search className="w-4 h-4 text-[#5e6e82] absolute right-3 top-2.5 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute right-3 top-2.5 pointer-events-none" />
           </div>
 
-          {/* Go to storefront button */}
+          {onGoToAdmin && (
+            <button
+              type="button"
+              onClick={onGoToAdmin}
+              className="hidden sm:inline-flex items-center space-x-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-bold rounded-xl border border-slate-800 transition cursor-pointer"
+            >
+              <LayoutGrid className="w-3.5 h-3.5 text-amber-400" />
+              <span>CRM Panel</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onGoToStore}
-            className="hidden md:inline-flex items-center space-x-1.5 px-3 py-2 bg-[#16202e] hover:bg-[#202d40] text-[#8e9aa8] hover:text-white text-xs font-semibold rounded-xl border border-[#223044] transition cursor-pointer"
-            title="Mijozlar do'koniga o'tish"
+            className="hidden sm:inline-flex items-center space-x-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-md shadow-emerald-600/20"
           >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Do'konga o'tish</span>
+            <Store className="w-3.5 h-3.5" />
+            <span>Do'kon</span>
           </button>
 
-          {/* User Avatar & Logout */}
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2 pl-1">
             <div
               title={`Foydalanuvchi: ${user?.username || 'Admin'}`}
-              className="w-9 h-9 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 border border-white/20 flex items-center justify-center text-white font-bold text-xs shadow-md"
+              className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center space-x-2 text-white font-bold text-xs"
             >
-              <User className="w-4 h-4" />
+              <User className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="hidden sm:inline">{user?.username || 'Admin'}</span>
             </div>
 
             <button

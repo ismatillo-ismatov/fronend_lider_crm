@@ -6,7 +6,7 @@ import { getProductImageUrl } from '../../utils/imageUrl';
 import {
   ArrowLeft,
   Package,
-  TrendingUp,
+  Sparkles,
   CheckCircle,
   Truck,
   ShieldCheck,
@@ -18,8 +18,8 @@ import {
   CheckCircle2,
   LogIn,
   Loader2,
-  Share2,
   FileText,
+  ShoppingBag,
 } from 'lucide-react';
 
 export default function ProductDetailPage({ productId, onBack, onOrderSuccess, onSelectProduct }) {
@@ -49,7 +49,6 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
         setProduct(prod);
         setOrderPrice(prod?.price || '');
 
-        // Fetch related products for recommendations
         const allProds = await productsService.getProducts();
         if (Array.isArray(allProds)) {
           const related = allProds
@@ -59,7 +58,7 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
         }
       } catch (err) {
         console.error(err);
-        setError('Mahsulot ma\'lumotlarini yuklashda xatolik yuz berdi.');
+        setError("Mahsulot ma'lumotlarini yuklashda xatolik yuz berdi.");
       } finally {
         setLoading(false);
       }
@@ -81,7 +80,7 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
     }
 
     if (!customerName.trim() || !customerPhone.trim()) {
-      setOrderError('Mijoz ismi va telefon raqamini to\'liq kiriting');
+      setOrderError("Mijoz ismi va telefon raqamini to'liq kiriting");
       return;
     }
 
@@ -117,8 +116,8 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
   if (loading) {
     return (
       <div className="py-24 flex flex-col items-center justify-center space-y-4">
-        <Loader2 className="w-10 h-10 text-blue-600 animate-spin" />
-        <p className="text-sm font-medium text-slate-500">Mahsulot sahifasi yuklanmoqda...</p>
+        <Loader2 className="w-10 h-10 text-emerald-600 animate-spin" />
+        <p className="text-sm font-semibold text-slate-500">Mahsulot sahifasi yuklanmoqda...</p>
       </div>
     );
   }
@@ -129,11 +128,11 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
         <div className="w-16 h-16 bg-red-50 text-red-600 rounded-2xl flex items-center justify-center mx-auto">
           <AlertCircle className="w-8 h-8" />
         </div>
-        <h3 className="text-lg font-bold text-slate-900">Mahsulot topilmadi</h3>
+        <h3 className="text-lg font-extrabold text-slate-900">Mahsulot topilmadi</h3>
         <p className="text-sm text-slate-500">{error || 'Qidirilayotgan mahsulot mavjud emas.'}</p>
         <button
           onClick={onBack}
-          className="inline-flex items-center space-x-2 px-5 py-2.5 bg-slate-900 text-white text-xs font-semibold rounded-xl hover:bg-slate-800 transition cursor-pointer"
+          className="inline-flex items-center space-x-2 px-5 py-2.5 bg-slate-900 text-white text-xs font-bold rounded-xl hover:bg-slate-800 transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Katalogga qaytish</span>
@@ -146,89 +145,87 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
 
   return (
     <div className="space-y-10 pb-20 animate-in fade-in duration-300">
-      {/* Navigation Breadcrumbs & Back Button */}
+      {/* Breadcrumb Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <button
           onClick={onBack}
-          className="inline-flex items-center space-x-2 px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 font-medium text-xs rounded-xl border border-slate-200 shadow-2xs transition cursor-pointer"
+          className="inline-flex items-center space-x-2 px-4 py-2.5 bg-white hover:bg-slate-900 text-slate-700 hover:text-white font-bold text-xs rounded-2xl border border-slate-200/90 shadow-2xs transition-all cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Vitrinaga qaytish</span>
+          <span>Katalogga qaytish</span>
         </button>
 
-        <div className="flex items-center space-x-2 text-xs text-slate-500">
-          <span className="cursor-pointer hover:text-blue-600" onClick={onBack}>
+        <div className="flex items-center space-x-2 text-xs text-slate-500 font-medium">
+          <span className="cursor-pointer hover:text-emerald-600" onClick={onBack}>
             Vitrina
           </span>
           <span>/</span>
-          <span className="text-slate-700 font-medium">{product.category?.name_uz || 'Kategoriya'}</span>
+          <span className="text-slate-700">{product.category?.name_uz || 'Kategoriya'}</span>
           <span>/</span>
-          <span className="text-blue-600 font-semibold truncate max-w-xs">{product.name_uz}</span>
+          <span className="text-emerald-600 font-bold truncate max-w-xs">{product.name_uz}</span>
         </div>
       </div>
 
-      {/* Main Product Card Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 bg-white p-6 sm:p-10 rounded-3xl border border-slate-200 shadow-sm">
-        {/* Left Column: Image & Badges (5 cols) */}
-        <div className="lg:col-span-5 space-y-4">
-          <div className="relative aspect-square w-full rounded-2xl bg-gradient-to-tr from-slate-50 to-slate-100 border border-slate-200/80 flex items-center justify-center p-6 overflow-hidden group">
+      {/* Main Product Showcase */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 bg-white p-6 sm:p-10 rounded-3xl border border-slate-200/90 shadow-xs">
+        {/* Left: Product Image & Highlights (5 cols) */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="relative aspect-square w-full rounded-3xl bg-[#f8fafc] border border-slate-200/80 flex items-center justify-center p-8 overflow-hidden group">
             {imageUrl ? (
               <img
                 src={imageUrl}
                 alt={product.name_uz}
-                className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+                className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
               />
             ) : (
-              <div className="w-24 h-24 rounded-3xl bg-white shadow-md flex items-center justify-center text-blue-600">
-                <Package className="w-14 h-14" />
+              <div className="w-24 h-24 rounded-3xl bg-white shadow-sm border border-slate-200 flex items-center justify-center text-emerald-600">
+                <Package className="w-12 h-12" />
               </div>
             )}
 
-            {/* Badges on image */}
             <div className="absolute top-4 left-4">
-              <span className="px-3 py-1 text-xs font-semibold rounded-lg bg-white/95 backdrop-blur-md text-slate-700 shadow-xs border border-slate-200">
+              <span className="px-3.5 py-1.5 text-xs font-bold rounded-full bg-slate-900/85 backdrop-blur-md text-white shadow-xs">
                 {product.category?.name_uz || 'Kategoriya'}
               </span>
             </div>
 
             {product.is_active && (
-              <div className="absolute top-4 right-4 flex items-center space-x-1.5 px-3 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-semibold shadow-xs">
+              <div className="absolute top-4 right-4 flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-800 border border-emerald-500/30 text-xs font-bold">
                 <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Sotuvda mavjud</span>
+                <span>Omborda mavjud</span>
               </div>
             )}
           </div>
 
-          {/* Value Props Pills */}
-          <div className="grid grid-cols-3 gap-3 pt-2">
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-center space-y-1">
-              <Truck className="w-5 h-5 text-blue-600 mx-auto" />
-              <p className="text-[11px] font-semibold text-slate-800">Tezkor yetkazish</p>
-              <p className="text-[10px] text-slate-400">barcha viloyatlarga</p>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/60 text-center space-y-1">
+              <Truck className="w-5 h-5 text-emerald-600 mx-auto" />
+              <p className="text-[11px] font-bold text-slate-800">Tezkor yetkazish</p>
+              <p className="text-[10px] text-slate-400">12 viloyat bo'ylab</p>
             </div>
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-center space-y-1">
-              <ShieldCheck className="w-5 h-5 text-emerald-600 mx-auto" />
-              <p className="text-[11px] font-semibold text-slate-800">Kafolatlangan</p>
-              <p className="text-[10px] text-slate-400">100% sifat nazorati</p>
+            <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/60 text-center space-y-1">
+              <ShieldCheck className="w-5 h-5 text-amber-500 mx-auto" />
+              <p className="text-[11px] font-bold text-slate-800">Asl sifat</p>
+              <p className="text-[10px] text-slate-400">100% kafolat</p>
             </div>
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-center space-y-1">
-              <Clock className="w-5 h-5 text-purple-600 mx-auto" />
-              <p className="text-[11px] font-semibold text-slate-800">24/7 Qabul</p>
-              <p className="text-[10px] text-slate-400">avtomatik CRM</p>
+            <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/60 text-center space-y-1">
+              <Clock className="w-5 h-5 text-teal-600 mx-auto" />
+              <p className="text-[11px] font-bold text-slate-800">Avto-CRM</p>
+              <p className="text-[10px] text-slate-400">24/7 qabul</p>
             </div>
           </div>
         </div>
 
-        {/* Right Column: Details & Fast Order Form (7 cols) */}
+        {/* Right: Info & Direct Order Box (7 cols) */}
         <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
           <div className="space-y-4">
             <div className="flex items-center space-x-2">
-              <span className="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-xs font-bold border border-blue-200">
-                ID: #{product.id}
+              <span className="px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-extrabold">
+                ARTIKUL #{product.id}
               </span>
               <span className="text-xs text-slate-400">•</span>
-              <span className="text-xs text-slate-500">
-                Kategoriya: <strong className="text-slate-700">{product.category?.name_uz || 'Umumiy'}</strong>
+              <span className="text-xs text-slate-500 font-medium">
+                Bo'lim: <strong className="text-slate-800">{product.category?.name_uz || 'Umumiy'}</strong>
               </span>
             </div>
 
@@ -236,104 +233,107 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
               {product.name_uz}
             </h1>
 
-            {/* Price section */}
-            <div className="p-5 rounded-2xl bg-gradient-to-r from-blue-50/60 to-indigo-50/40 border border-blue-100 flex flex-wrap items-center justify-between gap-4">
+            {/* Dark Price & Bonus Banner */}
+            <div className="p-5 rounded-2xl bg-slate-950 text-white flex flex-wrap items-center justify-between gap-4 border border-slate-800">
               <div>
-                <span className="text-xs font-semibold text-blue-600 uppercase tracking-wider block">
-                  Asosiy narxi:
+                <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block">
+                  Tavsiya etilgan sotuv narxi
                 </span>
-                <span className="text-3xl font-black text-slate-900">
-                  {Number(product.price).toLocaleString()} $
+                <span className="text-3xl font-black text-white">
+                  ${Number(product.price).toLocaleString()}
                 </span>
               </div>
 
               {Number(product.edvirtiser_share) > 0 && (
-                <div className="bg-white/80 backdrop-blur-xs px-4 py-2.5 rounded-xl border border-amber-200 shadow-2xs">
-                  <div className="flex items-center space-x-1.5 text-xs text-amber-800 font-medium">
-                    <TrendingUp className="w-4 h-4 text-amber-600" />
+                <div className="bg-amber-400/15 px-4 py-2.5 rounded-xl border border-amber-400/30">
+                  <div className="flex items-center space-x-2 text-xs text-amber-300 font-semibold">
+                    <Sparkles className="w-4 h-4 text-amber-400" />
                     <span>Reklamachi ulushi:</span>
-                    <strong className="text-amber-900 font-bold">
-                      {Number(product.edvirtiser_share).toLocaleString()} $
+                    <strong className="text-amber-300 font-black text-sm">
+                      ${Number(product.edvirtiser_share).toLocaleString()}
                     </strong>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Description section */}
             {product.description && (
               <div className="space-y-2 pt-1">
-                <div className="flex items-center space-x-2 text-slate-800 font-semibold text-xs uppercase tracking-wider">
-                  <FileText className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Mahsulot Tavsifi</span>
+                <div className="flex items-center space-x-2 text-slate-800 font-bold text-xs uppercase tracking-wider">
+                  <FileText className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Mahsulot haqida</span>
                 </div>
-                <div className="p-4 bg-slate-50 border border-slate-200/90 rounded-2xl text-slate-700 text-sm leading-relaxed whitespace-pre-line shadow-2xs">
+                <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl text-slate-700 text-sm leading-relaxed whitespace-pre-line">
                   {product.description}
                 </div>
               </div>
             )}
           </div>
 
-          {/* Quick Order Box directly inside Detail Page */}
-          <div className="border border-slate-200 rounded-2xl p-6 bg-slate-50/50 space-y-4">
+          {/* Direct Order Form */}
+          <div className="border border-slate-200/90 rounded-3xl p-6 bg-[#f8fafc] space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
-              <div>
-                <h3 className="font-bold text-base text-slate-900">Ushbu mahsulotga buyurtma berish</h3>
-                <p className="text-xs text-slate-500">Mijoz ma'lumotlarini kiriting va buyurtmani tasdiqlang</p>
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
+                  <ShoppingBag className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900">Yangi buyurtma rasmiylashtirish</h3>
+                  <p className="text-xs text-slate-500">Ma'lumotlar to'g'ridan-to'g'ri CRM bazasiga tushadi</p>
+                </div>
               </div>
             </div>
 
             {orderSuccess ? (
-              <div className="p-5 bg-emerald-50 border border-emerald-200 rounded-xl space-y-3">
-                <div className="flex items-center space-x-2 text-emerald-800 font-bold text-sm">
+              <div className="p-5 bg-emerald-50 border border-emerald-200 rounded-2xl space-y-3">
+                <div className="flex items-center space-x-2 text-emerald-900 font-extrabold text-sm">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                   <span>Buyurtma muvaffaqiyatli qabul qilindi!</span>
                 </div>
                 <div className="text-xs text-slate-600 space-y-1">
-                  <p>Buyurtma raqami: <strong className="text-slate-900">#{orderSuccess.pk || orderSuccess.id}</strong></p>
+                  <p>Buyurtma ID: <strong className="text-slate-900">#{orderSuccess.pk || orderSuccess.id}</strong></p>
                   <p>Mijoz: <strong className="text-slate-900">{orderSuccess.customer_name}</strong> ({orderSuccess.customer_phone})</p>
-                  <p>Summa: <strong className="text-emerald-700">{Number(orderSuccess.price).toLocaleString()} $</strong></p>
+                  <p>Summa: <strong className="text-emerald-700">${Number(orderSuccess.price).toLocaleString()}</strong></p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setOrderSuccess(null)}
-                  className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition cursor-pointer"
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition cursor-pointer"
                 >
-                  Yana buyurtma berish
+                  Yana buyurtma kiritish
                 </button>
               </div>
             ) : (
               <form onSubmit={handleOrderSubmit} className="space-y-4">
                 {!isAuthenticated && (
-                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs flex items-start space-x-2.5">
+                  <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-xs flex items-start space-x-2.5">
                     <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
-                    <div className="space-y-1.5 flex-1">
-                      <p>
-                        Buyurtma yaratish uchun tizimda operator / xodim sifatida kirgan bo'lishingiz lozim.
+                    <div className="space-y-2 flex-1">
+                      <p className="font-medium">
+                        Buyurtma yaratish uchun xodim / operator sifatida avtorizatsiyadan o'tishingiz kerak.
                       </p>
                       <button
                         type="button"
                         onClick={() => setIsLoginModalOpen(true)}
-                        className="inline-flex items-center space-x-1.5 px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-medium text-xs transition cursor-pointer"
+                        className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-900 hover:bg-emerald-600 text-white rounded-xl font-bold text-xs transition cursor-pointer"
                       >
                         <LogIn className="w-3.5 h-3.5" />
-                        <span>CRM hisobiga kirish</span>
+                        <span>Hisobga kirish</span>
                       </button>
                     </div>
                   </div>
                 )}
 
                 {orderError && (
-                  <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs flex items-center space-x-2">
+                  <div className="p-3 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs flex items-center space-x-2 font-medium">
                     <AlertCircle className="w-4 h-4 shrink-0" />
                     <span>{orderError}</span>
                   </div>
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Customer name */}
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-700">Mijoz Ismi *</label>
+                    <label className="text-xs font-bold text-slate-700">Mijoz Ismi *</label>
                     <div className="relative">
                       <User className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
                       <input
@@ -341,15 +341,14 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
                         required
                         value={customerName}
                         onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder="Mijoz to'liq ismi"
-                        className="w-full pl-10 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        placeholder="Ism va familiya"
+                        className="w-full pl-10 pr-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium focus:outline-hidden focus:border-emerald-500 focus:ring-3 focus:ring-emerald-500/10"
                       />
                     </div>
                   </div>
 
-                  {/* Customer phone */}
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-700">Telefon Raqami *</label>
+                    <label className="text-xs font-bold text-slate-700">Telefon Raqami *</label>
                     <div className="relative">
                       <Phone className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
                       <input
@@ -358,15 +357,14 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
                         value={customerPhone}
                         onChange={(e) => setCustomerPhone(e.target.value)}
                         placeholder="+998901234567"
-                        className="w-full pl-10 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        className="w-full pl-10 pr-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium focus:outline-hidden focus:border-emerald-500 focus:ring-3 focus:ring-emerald-500/10"
                       />
                     </div>
                   </div>
                 </div>
 
-                {/* Price input */}
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">Kelishilgan Narx ($) *</label>
+                  <label className="text-xs font-bold text-slate-700">Kelishilgan Summa ($) *</label>
                   <div className="relative">
                     <DollarSign className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
                     <input
@@ -375,7 +373,7 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
                       required
                       value={orderPrice}
                       onChange={(e) => setOrderPrice(e.target.value)}
-                      className="w-full pl-10 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                      className="w-full pl-10 pr-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-hidden focus:border-emerald-500 focus:ring-3 focus:ring-emerald-500/10"
                     />
                   </div>
                 </div>
@@ -383,15 +381,15 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
                 <button
                   type="submit"
                   disabled={orderLoading}
-                  className="w-full py-3 px-6 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold text-sm rounded-xl shadow-lg shadow-blue-500/20 transition flex items-center justify-center space-x-2 cursor-pointer"
+                  className="w-full py-3.5 px-6 bg-emerald-600 hover:bg-slate-900 disabled:bg-emerald-400 text-white font-extrabold text-xs sm:text-sm rounded-2xl shadow-lg shadow-emerald-600/20 transition-all flex items-center justify-center space-x-2 cursor-pointer"
                 >
                   {orderLoading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Buyurtma rasmiylashtirilmoqda...</span>
+                      <span>Yuborilmoqda...</span>
                     </>
                   ) : (
-                    <span>Buyurtmani Rasmiylashtirish (POST /api/orders/orders/)</span>
+                    <span>Buyurtmani Tasdiqlash</span>
                   )}
                 </button>
               </form>
@@ -400,26 +398,24 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
         </div>
       </div>
 
-      {/* Related Products Section */}
+      {/* Related Products */}
       {relatedProducts.length > 0 && (
-        <div className="space-y-4 pt-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-xl font-bold text-slate-900">O'xshash Mahsulotlar</h3>
-              <p className="text-xs text-slate-500">"{product.category?.name_uz}" kategoriyasidagi boshqa tovarlar</p>
-            </div>
+        <div className="space-y-4 pt-4">
+          <div>
+            <h3 className="text-xl font-extrabold text-slate-900">O'xshash Mahsulotlar</h3>
+            <p className="text-xs text-slate-500">"{product.category?.name_uz}" bo'limidagi boshqa takliflar</p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {relatedProducts.map((rel) => {
               const relImg = getProductImageUrl(rel.image);
               return (
                 <div
                   key={rel.id}
                   onClick={() => onSelectProduct(rel.id)}
-                  className="bg-white p-4 rounded-2xl border border-slate-200 hover:border-blue-400 hover:shadow-lg transition-all cursor-pointer group flex flex-col justify-between"
+                  className="bg-white p-4 rounded-3xl border border-slate-200/80 hover:border-emerald-500/50 hover:shadow-xl transition-all cursor-pointer group flex flex-col justify-between"
                 >
-                  <div className="h-36 bg-slate-50 rounded-xl flex items-center justify-center overflow-hidden p-2 mb-3">
+                  <div className="h-40 bg-[#f8fafc] rounded-2xl flex items-center justify-center overflow-hidden p-3 mb-3 border border-slate-100">
                     {relImg ? (
                       <img
                         src={relImg}
@@ -431,11 +427,11 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
                     )}
                   </div>
                   <div className="space-y-1">
-                    <p className="text-xs font-semibold text-slate-800 line-clamp-1 group-hover:text-blue-600 transition-colors">
+                    <p className="text-xs font-bold text-slate-800 line-clamp-1 group-hover:text-emerald-600 transition-colors">
                       {rel.name_uz}
                     </p>
-                    <p className="text-sm font-bold text-slate-900">
-                      {Number(rel.price).toLocaleString()} $
+                    <p className="text-base font-black text-slate-900">
+                      ${Number(rel.price).toLocaleString()}
                     </p>
                   </div>
                 </div>
