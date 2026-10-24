@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ordersService } from '../../services/ordersService';
 import {
-  BarChart3,
   Wallet,
   Hourglass,
   ShoppingCart,
@@ -10,26 +9,28 @@ import {
   Check,
   CornerUpLeft,
   CheckCircle2,
-  RotateCcw,
   CheckCheck,
-  Settings,
   Archive,
   Ban,
   PlusCircle,
   RefreshCw,
   ArrowUpRight,
+  PhoneCall,
 } from 'lucide-react';
 
 export default function LiderShopDashboard({ onSelectStatus }) {
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [fromDate, setFromDate] = useState('2026-09-29');
-  const [toDate, setToDate] = useState('2026-10-14');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
 
-  const fetchStats = async () => {
+  const fetchStats = async (customFrom = fromDate, customTo = toDate) => {
     setLoading(true);
     try {
-      const data = await ordersService.getDashboardStats();
+      const data = await ordersService.getDashboardStats({
+        from_date: customFrom,
+        to_date: customTo,
+      });
       setDashboardData(data);
     } catch (err) {
       console.error('Dashboard stats fetch error:', err);
@@ -61,83 +62,79 @@ export default function LiderShopDashboard({ onSelectStatus }) {
       badge: 'bg-emerald-600 text-white',
     },
     {
-      id: 'delivering',
-      title: 'Yetkazilmoqda',
-      value: stats.deliveriting_orders ?? stats.delivering_orders ?? 0,
-      icon: Truck,
-      badge: 'bg-teal-600 text-white',
-    },
-    {
-      id: 'archived',
-      title: 'Sotilgan buyurtmalar',
-      value: stats.archived_orders ?? 0,
-      icon: Check,
-      badge: 'bg-emerald-500 text-white',
-    },
-    {
-      id: 'returned',
-      title: 'Qaytarilgan buyurtmalar',
-      value: stats.returned_orders ?? 0,
-      icon: CornerUpLeft,
-      badge: 'bg-red-600 text-white',
-    },
-    {
-      id: 'courier_delivered',
-      title: 'Kuryer yetkazdi',
-      value: 0,
+      id: 'accepted',
+      title: 'Qabul qilingan',
+      value: stats.accepted_orders ?? 0,
       icon: CheckCircle2,
-      badge: 'bg-emerald-700 text-white',
-    },
-    {
-      id: 'courier_returned',
-      title: 'Kuryer qaytardi',
-      value: 0,
-      icon: RotateCcw,
-      badge: 'bg-rose-600 text-white',
+      badge: 'bg-blue-600 text-white',
     },
     {
       id: 'ready',
-      title: 'Yetkazishga tayyor',
+      title: 'Dostafkaga tayyor',
       value: stats.ready_orders ?? 0,
       icon: CheckCheck,
       badge: 'bg-amber-500 text-slate-950',
     },
     {
-      id: 'preparing',
-      title: 'Tayyorlanmoqda',
-      value: 0,
-      icon: Settings,
-      badge: 'bg-cyan-600 text-white',
+      id: 'delivering',
+      title: 'Yetkazilmoqda',
+      value: stats.delivering_orders ?? stats.deliveriting_orders ?? 0,
+      icon: Truck,
+      badge: 'bg-teal-600 text-white',
+    },
+    {
+      id: 'delivered',
+      title: 'Yetkazib berilgan',
+      value: stats.delivered_orders ?? 0,
+      icon: Check,
+      badge: 'bg-emerald-500 text-white',
+    },
+    {
+      id: 'later',
+      title: 'Keyin oladi',
+      value: stats.later_orders ?? 0,
+      icon: Clock,
+      badge: 'bg-indigo-600 text-white',
     },
     {
       id: 'hold',
       title: 'Hold buyurtmalar',
       value: stats.hold_orders ?? 0,
-      icon: Clock,
+      icon: Hourglass,
       badge: 'bg-orange-500 text-white',
     },
     {
-      id: 'postponed',
-      title: 'Keyin olinadigan',
-      value: 0,
-      icon: Clock,
-      badge: 'bg-slate-600 text-white',
+      id: 'callback',
+      title: 'Qayta aloqa',
+      value: stats.callback_orders ?? 0,
+      icon: PhoneCall,
+      badge: 'bg-cyan-600 text-white',
     },
     {
-      id: 'archive_alt',
+      id: 'archived',
       title: 'Arxiv buyurtmalar',
       value: stats.archived_orders ?? 0,
       icon: Archive,
       badge: 'bg-slate-700 text-white',
     },
     {
-      id: 'cancelled',
-      title: "Qayta jo'natilgan",
-      value: 0,
+      id: 'returned',
+      title: 'Qaytib kelgan',
+      value: stats.returned_orders ?? 0,
+      icon: CornerUpLeft,
+      badge: 'bg-red-600 text-white',
+    },
+    {
+      id: 'canceled',
+      title: 'Bekor qilingan',
+      value: stats.canceled_orders ?? 0,
       icon: Ban,
-      badge: 'bg-slate-500 text-white',
+      badge: 'bg-rose-600 text-white',
     },
   ];
+
+  const mainBalanceVal = finances.main_balance ?? finances.main_balances ?? 0;
+  const holdBalanceVal = finances.hold_balance ?? 0;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -149,19 +146,19 @@ export default function LiderShopDashboard({ onSelectStatus }) {
           <div className="space-y-1">
             <div className="flex items-center space-x-2">
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold uppercase tracking-wider border border-emerald-500/30">
-                Real-Time Analytics
+                Reklamachi & Targetolog Kabineti
               </span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white m-0">
               Moliyaviy va Operatsion Hisobot
             </h2>
             <p className="text-xs text-slate-400">
-              Barcha oqimlar, balanslar va buyurtma statuslari bo'yicha jonli ko'rsatkichlar
+              Barcha oqimlar, balanslar va 11 ta buyurtma statuslari bo'yicha jonli ko'rsatkichlar
             </p>
           </div>
 
           <button
-            onClick={fetchStats}
+            onClick={() => fetchStats(fromDate, toDate)}
             title="Yangilash"
             className="self-start sm:self-auto flex items-center space-x-2 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer shadow-lg shadow-emerald-600/20"
           >
@@ -174,7 +171,7 @@ export default function LiderShopDashboard({ onSelectStatus }) {
         <div className="relative z-10 pt-5 border-t border-slate-800/80 grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
           <div className="md:col-span-5 space-y-1">
             <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Boshlanish sanasi
+              Boshlanish sanasi (from_date)
             </label>
             <input
               type="date"
@@ -186,7 +183,7 @@ export default function LiderShopDashboard({ onSelectStatus }) {
 
           <div className="md:col-span-5 space-y-1">
             <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Tugash sanasi
+              Tugash sanasi (to_date)
             </label>
             <input
               type="date"
@@ -199,7 +196,7 @@ export default function LiderShopDashboard({ onSelectStatus }) {
           <div className="md:col-span-2 flex items-center space-x-2">
             <button
               type="button"
-              onClick={fetchStats}
+              onClick={() => fetchStats(fromDate, toDate)}
               className="flex-1 py-2.5 px-4 bg-white hover:bg-emerald-400 text-slate-950 text-xs font-extrabold rounded-xl transition cursor-pointer"
             >
               Filtr
@@ -207,9 +204,9 @@ export default function LiderShopDashboard({ onSelectStatus }) {
             <button
               type="button"
               onClick={() => {
-                setFromDate('2026-09-29');
-                setToDate('2026-10-14');
-                fetchStats();
+                setFromDate('');
+                setToDate('');
+                fetchStats('', '');
               }}
               className="flex-1 py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-bold rounded-xl transition cursor-pointer"
             >
@@ -224,14 +221,14 @@ export default function LiderShopDashboard({ onSelectStatus }) {
         <div className="relative overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-800 text-white p-7 rounded-3xl shadow-lg flex items-center justify-between">
           <div className="space-y-3 z-10">
             <span className="text-xs font-bold text-emerald-100 uppercase tracking-widest">
-              Asosiy balans (Yechishga tayyor)
+              Asosiy balans (Delivered + Archived)
             </span>
             <div className="flex items-baseline space-x-2">
               <p className="text-4xl sm:text-5xl font-black tracking-tight">
-                {Number(finances.main_balances ?? 0).toLocaleString()}
+                {Number(mainBalanceVal).toLocaleString()}
               </p>
               <span className="px-2.5 py-1 rounded-lg bg-white/15 text-xs font-bold">
-                so'm / $
+                $
               </span>
             </div>
           </div>
@@ -244,14 +241,14 @@ export default function LiderShopDashboard({ onSelectStatus }) {
         <div className="relative overflow-hidden bg-slate-900 text-white p-7 rounded-3xl border border-slate-800 shadow-lg flex items-center justify-between">
           <div className="space-y-3 z-10">
             <span className="text-xs font-bold text-amber-400 uppercase tracking-widest">
-              Hold balans (Jarayondagi)
+              Hold balans (Jarayondagi 7 ta status)
             </span>
             <div className="flex items-baseline space-x-2">
               <p className="text-4xl sm:text-5xl font-black tracking-tight text-white">
-                {Number(finances.hold_balance ?? 0).toLocaleString()}
+                {Number(holdBalanceVal).toLocaleString()}
               </p>
               <span className="px-2.5 py-1 rounded-lg bg-amber-400/15 text-amber-300 text-xs font-bold border border-amber-400/30">
-                so'm / $
+                $
               </span>
             </div>
           </div>
@@ -262,8 +259,8 @@ export default function LiderShopDashboard({ onSelectStatus }) {
         </div>
       </div>
 
-      {/* Grid of 13 Status Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+      {/* Grid of 12 Status Cards (All + 11 Statuses) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
         {tiles.map((tile) => {
           const Icon = tile.icon;
 

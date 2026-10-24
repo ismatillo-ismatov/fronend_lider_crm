@@ -2,13 +2,18 @@ import React, { useState } from 'react';
 import { ordersService } from '../../services/ordersService';
 import { X, AlertCircle, Loader2 } from 'lucide-react';
 
-const STATUS_OPTIONS = [
-  { value: 'new', label: 'Yangi', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  { value: 'ready', label: 'Tayyor', color: 'bg-amber-50 text-amber-700 border-amber-200' },
+export const STATUS_OPTIONS = [
+  { value: 'new', label: 'Yangi buyurtmalar', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  { value: 'accepted', label: 'Qabul qilingan', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+  { value: 'ready', label: 'Dostafkaga tayyor', color: 'bg-amber-50 text-amber-700 border-amber-200' },
   { value: 'delivering', label: 'Yetkazilmoqda', color: 'bg-teal-50 text-teal-700 border-teal-200' },
+  { value: 'delivered', label: 'Yetkazib berilgan', color: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
+  { value: 'later', label: 'Keyin oladi', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   { value: 'hold', label: 'Hold', color: 'bg-orange-50 text-orange-700 border-orange-200' },
+  { value: 'callback', label: 'Qayta aloqa', color: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
   { value: 'archived', label: 'Arxiv', color: 'bg-slate-900 text-white border-slate-900' },
-  { value: 'returned', label: 'Qaytarilgan', color: 'bg-red-50 text-red-700 border-red-200' },
+  { value: 'returned', label: 'Qaytib kelgan', color: 'bg-red-50 text-red-700 border-red-200' },
+  { value: 'canceled', label: 'Bekor qilingan', color: 'bg-rose-50 text-rose-700 border-rose-200' },
 ];
 
 export default function OrderStatusModal({ order, onClose, onUpdated }) {
@@ -47,13 +52,13 @@ export default function OrderStatusModal({ order, onClose, onUpdated }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
         <div className="flex items-center justify-between px-6 py-5 bg-slate-950 text-white">
           <div>
             <h3 className="font-extrabold text-base leading-tight">
               Buyurtma #{order.pk || order.id} Holati
             </h3>
-            <p className="text-xs text-slate-400 mt-0.5">{order.customer_name}</p>
+            <p className="text-xs text-slate-400 mt-0.5">{order.customer_name} • {order.customer_phone}</p>
           </div>
           <button
             onClick={onClose}
@@ -63,7 +68,7 @@ export default function OrderStatusModal({ order, onClose, onUpdated }) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
           {error && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs font-semibold flex items-center space-x-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -80,22 +85,22 @@ export default function OrderStatusModal({ order, onClose, onUpdated }) {
 
           <div className="space-y-2">
             <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
-              Yangi Holatni Tanlang
+              Yangi Holatni Tanlang (11 ta status)
             </label>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
               {STATUS_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
                   onClick={() => setStatus(opt.value)}
-                  className={`p-3 rounded-2xl border text-xs font-bold transition cursor-pointer flex items-center justify-between ${
+                  className={`p-2.5 rounded-2xl border text-xs font-bold transition cursor-pointer flex items-center justify-between text-left ${
                     status === opt.value
                       ? 'border-emerald-600 bg-emerald-50/60 text-slate-900 ring-2 ring-emerald-500/20'
                       : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
                   }`}
                 >
-                  <span>{opt.label}</span>
-                  <span className={`text-[9px] px-1.5 py-0.5 rounded-md uppercase font-extrabold border ${opt.color}`}>
+                  <span className="truncate pr-1">{opt.label}</span>
+                  <span className={`text-[9px] px-1.5 py-0.5 rounded-md uppercase font-extrabold border shrink-0 ${opt.color}`}>
                     {opt.value}
                   </span>
                 </button>

@@ -5,10 +5,7 @@ import OrderStatusModal from './OrderStatusModal';
 import OrderHistoryModal from './OrderHistoryModal';
 import GlobalAuditHistory from './GlobalAuditHistory';
 import {
-  Clock,
   Truck,
-  CheckCircle,
-  RotateCcw,
   Search,
   RefreshCw,
   Edit,
@@ -22,15 +19,21 @@ import {
   Package,
   Wallet,
   Banknote,
+  Calendar,
 } from 'lucide-react';
 
-const STATUS_CONFIG = {
-  new: { label: 'Yangi', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', dot: 'bg-emerald-500' },
-  ready: { label: 'Tayyor', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', dot: 'bg-amber-500' },
+export const STATUS_CONFIG = {
+  new: { label: 'Yangi buyurtmalar', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', dot: 'bg-emerald-500' },
+  accepted: { label: 'Qabul qilingan', bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200', dot: 'bg-blue-500' },
+  ready: { label: 'Dostafkaga tayyor', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', dot: 'bg-amber-500' },
   delivering: { label: 'Yetkazilmoqda', bg: 'bg-teal-50', text: 'text-teal-700', border: 'border-teal-200', dot: 'bg-teal-500' },
+  delivered: { label: 'Yetkazib berilgan', bg: 'bg-emerald-100', text: 'text-emerald-800', border: 'border-emerald-300', dot: 'bg-emerald-600' },
+  later: { label: 'Keyin oladi', bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200', dot: 'bg-indigo-500' },
   hold: { label: 'Hold', bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200', dot: 'bg-orange-500' },
+  callback: { label: 'Qayta aloqa', bg: 'bg-cyan-50', text: 'text-cyan-700', border: 'border-cyan-200', dot: 'bg-cyan-500' },
   archived: { label: 'Arxiv', bg: 'bg-slate-900', text: 'text-white', border: 'border-slate-900', dot: 'bg-emerald-400' },
-  returned: { label: 'Qaytarilgan', bg: 'bg-red-50', text: 'text-red-700', border: 'border-red-200', dot: 'bg-red-500' },
+  returned: { label: 'Qaytib kelgan', bg: 'bg-red-50', text: 'text-red-700', border: 'border-red-200', dot: 'bg-red-500' },
+  canceled: { label: 'Bekor qilingan', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', dot: 'bg-rose-500' },
 };
 
 export default function CrmDashboard({ initialTab = 'all' }) {
@@ -41,6 +44,8 @@ export default function CrmDashboard({ initialTab = 'all' }) {
 
   const [activeStatusTab, setActiveStatusTab] = useState(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
 
   useEffect(() => {
     if (initialTab) {
@@ -58,8 +63,14 @@ export default function CrmDashboard({ initialTab = 'all' }) {
     setError(null);
     try {
       const [ordersData, dashData] = await Promise.all([
-        ordersService.getOrders(),
-        ordersService.getDashboardStats().catch(() => null),
+        ordersService.getOrders({
+          from_date: fromDate,
+          to_date: toDate,
+        }),
+        ordersService.getDashboardStats({
+          from_date: fromDate,
+          to_date: toDate,
+        }).catch(() => null),
       ]);
       setOrders(Array.isArray(ordersData) ? ordersData : []);
       if (dashData) {
@@ -81,7 +92,7 @@ export default function CrmDashboard({ initialTab = 'all' }) {
     if (isAuthenticated) {
       fetchOrders();
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, fromDate, toDate]);
 
   if (!isAuthenticated) {
     return (
@@ -111,17 +122,22 @@ export default function CrmDashboard({ initialTab = 'all' }) {
   const stats = dashboardData?.statistics || {};
   const finances = dashboardData?.finances || {};
 
-  const totalCount = stats.total_orders ?? orders.length;
-  const newCount = stats.new_orders ?? orders.filter((o) => o.status === 'new').length;
-  const readyCount = stats.ready_orders ?? orders.filter((o) => o.status === 'ready').length;
-  const deliveringCount =
-    (stats.deliveriting_orders ?? stats.delivering_orders) ??
-    orders.filter((o) => o.status === 'delivering').length;
-  const archivedCount = stats.archived_orders ?? orders.filter((o) => o.status === 'archived').length;
-  const holdCount = stats.hold_orders ?? orders.filter((o) => o.status === 'hold').length;
-  const returnedCount = stats.returned_orders ?? orders.filter((o) => o.status === 'returned').length;
+  const countByStatus = (st) => orders.filter((o) => o.status === st).length;
 
-  const mainBalance = Number(finances.main_balances ?? 0);
+  const totalCount = stats.total_orders ?? orders.length;
+  const newCount = stats.new_orders ?? countByStatus('new');
+  const acceptedCount = stats.accepted_orders ?? countByStatus('accepted');
+  const readyCount = stats.ready_orders ?? countByStatus('ready');
+  const deliveringCount = (stats.delivering_orders ?? stats.deliveriting_orders) ?? countByStatus('delivering');
+  const deliveredCount = stats.delivered_orders ?? countByStatus('delivered');
+  const laterCount = stats.later_orders ?? countByStatus('later');
+  const holdCount = stats.hold_orders ?? countByStatus('hold');
+  const callbackCount = stats.callback_orders ?? countByStatus('callback');
+  const archivedCount = stats.archived_orders ?? countByStatus('archived');
+  const returnedCount = stats.returned_orders ?? countByStatus('returned');
+  const canceledCount = stats.canceled_orders ?? countByStatus('canceled');
+
+  const mainBalance = Number(finances.main_balance ?? finances.main_balances ?? 0);
   const holdBalance = Number(finances.hold_balance ?? 0);
   const totalSum = orders.reduce((sum, o) => sum + (parseFloat(o.price) || 0), 0);
 
@@ -137,6 +153,22 @@ export default function CrmDashboard({ initialTab = 'all' }) {
     return matchesTab && matchesSearch;
   });
 
+  const statusTabs = [
+    { id: 'all', label: 'Barchasi', count: orders.length },
+    { id: 'new', label: 'Yangi', count: newCount },
+    { id: 'accepted', label: 'Qabul qilingan', count: acceptedCount },
+    { id: 'ready', label: 'Tayyor', count: readyCount },
+    { id: 'delivering', label: 'Yetkazilmoqda', count: deliveringCount },
+    { id: 'delivered', label: 'Yetkazib berilgan', count: deliveredCount },
+    { id: 'later', label: 'Keyin oladi', count: laterCount },
+    { id: 'hold', label: 'Hold', count: holdCount },
+    { id: 'callback', label: 'Qayta aloqa', count: callbackCount },
+    { id: 'archived', label: 'Arxiv', count: archivedCount },
+    { id: 'returned', label: 'Qaytib kelgan', count: returnedCount },
+    { id: 'canceled', label: 'Bekor qilingan', count: canceledCount },
+    { id: 'audit_history', label: 'Audit Tarixi', count: null },
+  ];
+
   return (
     <div className="space-y-6 pb-16">
       {/* Top Banner */}
@@ -146,18 +178,37 @@ export default function CrmDashboard({ initialTab = 'all' }) {
           <div className="flex items-center space-x-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-widest">
-              CRM Operatsion Markaz
+              Operator, Kuryer va Superadmin Markazi
             </span>
           </div>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
-            Buyurtmalar Oqimi
+            Buyurtmalar Boshqaruvi (11 Status)
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Faol operator: <span className="font-bold text-white">{user?.username}</span>
+            Faol foydalanuvchi: <span className="font-bold text-white">{user?.username}</span>
           </p>
         </div>
 
-        <div className="relative z-10 flex items-center space-x-3">
+        <div className="relative z-10 flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center space-x-2 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-2xl text-xs">
+            <Calendar className="w-3.5 h-3.5 text-emerald-400" />
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="bg-transparent text-white text-xs focus:outline-hidden"
+              title="Boshlanish sanasi"
+            />
+            <span className="text-slate-600">—</span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="bg-transparent text-white text-xs focus:outline-hidden"
+              title="Tugash sanasi"
+            />
+          </div>
+
           <button
             onClick={fetchOrders}
             className="flex items-center space-x-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-2xl transition cursor-pointer shadow-lg shadow-emerald-600/20"
@@ -173,10 +224,10 @@ export default function CrmDashboard({ initialTab = 'all' }) {
         <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-5 rounded-3xl shadow-sm flex items-center justify-between">
           <div className="space-y-1">
             <span className="text-[10px] font-bold text-emerald-100 uppercase tracking-widest">
-              Asosiy Balans
+              Asosiy Balans (Delivered + Archived)
             </span>
             <p className="text-3xl font-black">${mainBalance.toLocaleString()}</p>
-            <p className="text-[11px] text-emerald-100/80">Yakunlangan buyurtmalar ulushi</p>
+            <p className="text-[11px] text-emerald-100/80">Tasdiqlangan ulush</p>
           </div>
           <div className="w-12 h-12 bg-white/15 rounded-2xl flex items-center justify-center">
             <Wallet className="w-6 h-6 text-white" />
@@ -186,10 +237,10 @@ export default function CrmDashboard({ initialTab = 'all' }) {
         <div className="bg-slate-900 text-white p-5 rounded-3xl border border-slate-800 shadow-sm flex items-center justify-between">
           <div className="space-y-1">
             <span className="text-[10px] font-bold text-amber-400 uppercase tracking-widest">
-              Hold Balans
+              Hold Balans (Jarayonda)
             </span>
             <p className="text-3xl font-black">${holdBalance.toLocaleString()}</p>
-            <p className="text-[11px] text-slate-400">Yetkazilayotgan buyurtmalar</p>
+            <p className="text-[11px] text-slate-400">7 ta aktiv statusdagi buyurtmalar</p>
           </div>
           <div className="w-12 h-12 bg-amber-400/15 text-amber-400 rounded-2xl flex items-center justify-center border border-amber-400/20">
             <Banknote className="w-6 h-6" />
@@ -212,18 +263,9 @@ export default function CrmDashboard({ initialTab = 'all' }) {
 
       {/* Tabs and Search Bar */}
       <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-2xs space-y-4">
-        <div className="flex flex-col lg:flex-row gap-4 items-center justify-between">
-          <div className="flex items-center space-x-1.5 overflow-x-auto w-full lg:w-auto pb-1 lg:pb-0">
-            {[
-              { id: 'all', label: 'Barchasi', count: orders.length },
-              { id: 'new', label: 'Yangi', count: newCount },
-              { id: 'ready', label: 'Tayyor', count: readyCount },
-              { id: 'delivering', label: 'Yetkazilmoqda', count: deliveringCount },
-              { id: 'hold', label: 'Hold', count: holdCount },
-              { id: 'archived', label: 'Arxiv', count: archivedCount },
-              { id: 'returned', label: 'Qaytarilgan', count: returnedCount },
-              { id: 'audit_history', label: 'Audit Tarixi', count: null },
-            ].map((tab) => {
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center space-x-1.5 overflow-x-auto pb-1">
+            {statusTabs.map((tab) => {
               const isActive = activeStatusTab === tab.id;
               return (
                 <button
@@ -242,13 +284,13 @@ export default function CrmDashboard({ initialTab = 'all' }) {
           </div>
 
           {activeStatusTab !== 'audit_history' && (
-            <div className="relative w-full lg:w-72">
+            <div className="relative w-full sm:w-96">
               <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Mijoz ismi, telefon, ID..."
+                placeholder="Mijoz ismi, telefon raqami yoki buyurtma ID..."
                 className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-hidden focus:border-emerald-500 focus:bg-white"
               />
             </div>
@@ -294,7 +336,7 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                   <th className="px-5 py-4">Telefon</th>
                   <th className="px-5 py-4">Summa / Tovar</th>
                   <th className="px-5 py-4">Holati</th>
-                  <th className="px-5 py-4">Kuryer</th>
+                  <th className="px-5 py-4">Operator / Kuryer</th>
                   <th className="px-5 py-4">Sana</th>
                   <th className="px-5 py-4 text-right">Amallar</th>
                 </tr>
@@ -344,6 +386,7 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                           </span>
                           <p className="text-[11px] text-slate-400 font-medium">
                             Tovar #{order.product || "Noma'lum"}
+                            {order.stream ? ` • Oqim #${order.stream}` : ''}
                           </p>
                         </div>
                       </td>
@@ -357,14 +400,19 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                         </span>
                       </td>
 
-                      <td className="px-5 py-4 text-slate-600">
+                      <td className="px-5 py-4 text-slate-600 space-y-1">
+                        {order.operator && (
+                          <div className="text-[11px] font-semibold text-slate-700">
+                            Op: #{order.operator}
+                          </div>
+                        )}
                         {order.courier ? (
-                          <span className="inline-flex items-center space-x-1.5 bg-slate-100 px-2.5 py-1 rounded-lg font-bold text-[11px] text-slate-800">
-                            <Truck className="w-3.5 h-3.5 text-emerald-600" />
+                          <span className="inline-flex items-center space-x-1 bg-slate-100 px-2 py-0.5 rounded-lg font-bold text-[10px] text-slate-800">
+                            <Truck className="w-3 h-3 text-emerald-600" />
                             <span>Kuryer #{order.courier}</span>
                           </span>
                         ) : (
-                          <span className="text-slate-400 text-[11px]">Biriktirilmagan</span>
+                          !order.operator && <span className="text-slate-400 text-[11px]">Biriktirilmagan</span>
                         )}
                       </td>
 

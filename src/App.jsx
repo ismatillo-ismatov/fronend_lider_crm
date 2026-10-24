@@ -5,36 +5,52 @@ import VitrinaView from './components/vitrina/VitrinaView';
 import ProductDetailPage from './components/vitrina/ProductDetailPage';
 import FirstAdminLayout from './components/admin/FirstAdminLayout';
 import SecondAdminLayout from './components/admin/SecondAdminLayout';
+import OperatorCourierLayout from './components/admin/OperatorCourierLayout';
 import LoginModal from './components/auth/LoginModal';
 
 function getActiveRoute() {
   if (typeof window === 'undefined') return 'store';
+  const host = window.location.hostname.toLowerCase();
   const path = window.location.pathname.toLowerCase();
   const hash = window.location.hash.toLowerCase();
 
-  // 2-chi Admin Panel (/dashboard, /stats, /admin2)
+  // 4-chi Panel: Operator va Kuryer ishchi paneli (/operator yoki /courier)
   if (
+    host.startsWith('operator.') ||
+    path.startsWith('/operator') ||
+    path.startsWith('/courier') ||
+    hash.startsWith('#/operator')
+  ) {
+    return 'operator_panel';
+  }
+
+  // 2-chi Panel: Reklamachi/Targetolog kabineti (/targetolog, /affiliate yoki /dashboard)
+  if (
+    host.startsWith('target.') ||
+    host.startsWith('affiliate.') ||
+    path.startsWith('/targetolog') ||
+    path.startsWith('/affiliate') ||
     path.startsWith('/dashboard') ||
     path.startsWith('/stats') ||
-    path.startsWith('/admin2') ||
-    hash.startsWith('#/dashboard') ||
-    hash.startsWith('#/stats')
+    hash.startsWith('#/targetolog') ||
+    hash.startsWith('#/dashboard')
   ) {
     return 'second_admin';
   }
 
-  // 1-chi Admin Panel (/admin, /crm, /panel)
+  // 3-chi Panel: Superadmin boshqaruv paneli (/superadmin yoki /admin)
   if (
+    path.startsWith('/superadmin') ||
     path.startsWith('/admin') ||
     path.startsWith('/crm') ||
     path.startsWith('/panel') ||
-    hash.startsWith('#/admin') ||
-    hash.startsWith('#/crm')
+    hash.startsWith('#/superadmin') ||
+    hash.startsWith('#/admin')
   ) {
     return 'first_admin';
   }
 
-  // Mijozlar vitrinasi (/)
+  // 1-chi Panel: Xaridorlar vitrinasi (/)
   return 'store';
 }
 
@@ -60,7 +76,21 @@ function AppContent() {
     setCurrentRoute(getActiveRoute());
   };
 
-  // 1-chi Admin Panel: /admin
+  // 4-chi Panel: Operator va Kuryer ishchi paneli (/operator)
+  if (currentRoute === 'operator_panel') {
+    return (
+      <OperatorCourierLayout
+        onGoToStore={() => {
+          setSelectedProductId(null);
+          navigateTo('/');
+        }}
+        onGoToAdmin={() => navigateTo('/superadmin')}
+        onGoToDashboard={() => navigateTo('/targetolog')}
+      />
+    );
+  }
+
+  // 3-chi Panel: Superadmin boshqaruv paneli (/superadmin)
   if (currentRoute === 'first_admin') {
     return (
       <FirstAdminLayout
@@ -68,7 +98,7 @@ function AppContent() {
           setSelectedProductId(null);
           navigateTo('/');
         }}
-        onGoToDashboard={() => navigateTo('/dashboard')}
+        onGoToDashboard={() => navigateTo('/targetolog')}
         onSelectProduct={(id) => {
           setSelectedProductId(id);
           navigateTo('/');
@@ -77,7 +107,7 @@ function AppContent() {
     );
   }
 
-  // 2-chi Admin Panel: /dashboard
+  // 2-chi Panel: Reklamachi/Targetolog kabineti (/targetolog)
   if (currentRoute === 'second_admin') {
     return (
       <SecondAdminLayout
@@ -85,7 +115,7 @@ function AppContent() {
           setSelectedProductId(null);
           navigateTo('/');
         }}
-        onGoToAdmin={() => navigateTo('/admin')}
+        onGoToAdmin={() => navigateTo('/superadmin')}
         onSelectProduct={(id) => {
           setSelectedProductId(id);
           navigateTo('/');
@@ -94,16 +124,14 @@ function AppContent() {
     );
   }
 
-  // Asosiy Mijozlar Vitrinasi: /
+  // 1-chi Panel: Xaridorlar Vitrinasi (/)
   return (
     <div className="min-h-screen bg-[#f4f7f9] flex flex-col">
-      {/* Public Storefront Header */}
       <Header
         onLogoClick={() => setSelectedProductId(null)}
         onNavigate={(path) => navigateTo(path)}
       />
 
-      {/* Main Showcase Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
         {selectedProductId ? (
           <ProductDetailPage
@@ -120,10 +148,8 @@ function AppContent() {
         )}
       </main>
 
-      {/* Login Modal */}
       <LoginModal />
 
-      {/* Modern Storefront Footer */}
       <footer className="bg-slate-950 text-slate-400 border-t border-slate-800/80 mt-auto py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs gap-4">
           <div className="flex items-center space-x-3">
@@ -132,27 +158,31 @@ function AppContent() {
             </div>
             <span className="font-bold text-white text-sm">LiderMarket</span>
             <span className="text-slate-600">•</span>
-            <span className="text-slate-400">Yagona savdo va logistika ekotizimi</span>
+            <span className="text-slate-400">4 ta moduldan iborat CPA va E-Commerce tizimi</span>
           </div>
 
-          <div className="flex items-center space-x-6 text-[11px]">
+          <div className="flex flex-wrap items-center gap-5 text-[11px]">
             <button
               type="button"
-              onClick={() => navigateTo('/admin')}
+              onClick={() => navigateTo('/operator')}
               className="hover:text-emerald-400 transition cursor-pointer"
             >
-              CRM Boshqaruv
+              Operator & Kuryer (/operator)
             </button>
             <button
               type="button"
-              onClick={() => navigateTo('/dashboard')}
+              onClick={() => navigateTo('/targetolog')}
               className="hover:text-emerald-400 transition cursor-pointer"
             >
-              Analitika & Moliya
+              Reklamachi (/targetolog)
             </button>
-            <span className="text-slate-500">
-              © {new Date().getFullYear()} Barcha huquqlar himoyalangan
-            </span>
+            <button
+              type="button"
+              onClick={() => navigateTo('/superadmin')}
+              className="hover:text-emerald-400 transition cursor-pointer"
+            >
+              Superadmin (/superadmin)
+            </button>
           </div>
         </div>
       </footer>

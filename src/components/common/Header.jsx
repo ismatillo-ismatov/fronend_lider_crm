@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, ShieldCheck, PhoneCall, LayoutGrid, BarChart3, LogIn, User } from 'lucide-react';
+import { Sparkles, ShieldCheck, PhoneCall, LayoutGrid, BarChart3, Headphones, LogIn, User } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export default function Header({ onLogoClick, onNavigate }) {
@@ -7,16 +7,16 @@ export default function Header({ onLogoClick, onNavigate }) {
 
   return (
     <header className="sticky top-0 z-40 bg-white/85 backdrop-blur-xl border-b border-slate-200/80 shadow-2xs">
-      {/* Top thin announcement bar */}
+      {/* Top thin announcement & 4-portal switcher bar */}
       <div className="bg-slate-950 text-slate-300 text-[11px] py-1.5 px-4 border-b border-slate-800">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center space-x-4">
             <span className="flex items-center space-x-1.5 font-medium text-emerald-400">
               <Sparkles className="w-3 h-3" />
-              <span>Rasmiy Onlayn Savdo Platformasi</span>
+              <span>LiderMarket — Rasmiy Xaridorlar Vitrinasi</span>
             </span>
-            <span className="hidden sm:inline text-slate-600">|</span>
-            <span className="hidden sm:flex items-center space-x-1 text-slate-400">
+            <span className="hidden md:inline text-slate-600">|</span>
+            <span className="hidden md:flex items-center space-x-1 text-slate-400">
               <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
               <span>100% sifat kafolati va tezkor yetkazib berish</span>
             </span>
@@ -25,20 +25,29 @@ export default function Header({ onLogoClick, onNavigate }) {
           <div className="flex items-center space-x-3">
             <button
               type="button"
-              onClick={() => onNavigate && onNavigate('/dashboard')}
+              onClick={() => onNavigate && onNavigate('/operator')}
               className="hover:text-white transition cursor-pointer flex items-center space-x-1 text-slate-400"
             >
-              <BarChart3 className="w-3 h-3 text-emerald-400" />
-              <span>Dashboard</span>
+              <Headphones className="w-3 h-3 text-cyan-400" />
+              <span>Operator (/operator)</span>
             </button>
             <span className="text-slate-700">•</span>
             <button
               type="button"
-              onClick={() => onNavigate && onNavigate('/admin')}
+              onClick={() => onNavigate && onNavigate('/targetolog')}
+              className="hover:text-white transition cursor-pointer flex items-center space-x-1 text-slate-400"
+            >
+              <BarChart3 className="w-3 h-3 text-emerald-400" />
+              <span>Reklamachi (/targetolog)</span>
+            </button>
+            <span className="text-slate-700">•</span>
+            <button
+              type="button"
+              onClick={() => onNavigate && onNavigate('/superadmin')}
               className="hover:text-white transition cursor-pointer flex items-center space-x-1 text-slate-400"
             >
               <LayoutGrid className="w-3 h-3 text-amber-400" />
-              <span>CRM Panel</span>
+              <span>Superadmin (/superadmin)</span>
             </button>
           </div>
         </div>
@@ -62,11 +71,11 @@ export default function Header({ onLogoClick, onNavigate }) {
                   Lider<span className="text-emerald-600">Market</span>
                 </span>
                 <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-700 rounded-md border border-emerald-500/20">
-                  PRO
+                  CPA PRO
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 font-medium hidden sm:block">
-                Zamonaviy E-Commerce & CRM Vitrina
+                Zamonaviy E-Commerce & CPA Ekotizimi
               </p>
             </div>
           </div>
