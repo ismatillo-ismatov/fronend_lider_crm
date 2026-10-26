@@ -5,6 +5,7 @@ import OrderStatusModal, { STATUS_OPTIONS } from '../crm/OrderStatusModal';
 import OrderHistoryModal from '../crm/OrderHistoryModal';
 import { STATUS_CONFIG } from '../crm/CrmDashboard';
 import AdminLogin from './AdminLogin';
+import AffiliatePaymentSection from './sections/AffiliatePaymentSection';
 import {
   Headphones,
   Truck,
@@ -23,16 +24,33 @@ import {
   AlertCircle,
   LayoutGrid,
   BarChart3,
+  CreditCard,
 } from 'lucide-react';
 
 export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoToDashboard }) {
   const { isAuthenticated, user, logout } = useAuth();
-  const [workspaceMode, setWorkspaceMode] = useState('operator'); // 'operator' | 'courier'
-  const [activeStatus, setActiveStatus] = useState('new');
+  const isCourierPath =
+    typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/courier');
+  const [workspaceMode, setWorkspaceMode] = useState(
+    isCourierPath || user?.role === 'courier' ? 'courier' : 'operator'
+  ); // 'operator' | 'courier' | 'payments'
+  const [activeStatus, setActiveStatus] = useState(
+    isCourierPath || user?.role === 'courier' ? 'ready' : 'new'
+  );
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    if (user?.role === 'courier') {
+      setWorkspaceMode('courier');
+      setActiveStatus('ready');
+    } else if (user?.role === 'operator' || user?.role === 'oprator') {
+      setWorkspaceMode('operator');
+      setActiveStatus('new');
+    }
+  }, [user?.role]);
 
   const [selectedOrderForStatus, setSelectedOrderForStatus] = useState(null);
   const [selectedOrderForHistory, setSelectedOrderForHistory] = useState(null);
@@ -82,7 +100,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
     { id: 'ready', label: 'Dostafkaga tayyor' },
     { id: 'later', label: 'Keyin oladi' },
     { id: 'hold', label: 'Hold' },
-    { id: 'callback', label: 'Qayta aloqa' },
+    { id: 'calback', label: 'Qayta aloqa' },
     { id: 'canceled', label: 'Bekor qilingan' },
   ];
 
@@ -147,6 +165,18 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
               <Truck className="w-3.5 h-3.5" />
               <span>Kuryer</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setWorkspaceMode('payments')}
+              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                workspaceMode === 'payments'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>To'lov (Pul yechish)</span>
+            </button>
           </div>
 
           <div className="flex items-center space-x-2">
@@ -195,7 +225,11 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
-        {/* Status Filter Tabs & Search */}
+        {workspaceMode === 'payments' ? (
+          <AffiliatePaymentSection showForm={true} />
+        ) : (
+          <>
+            {/* Status Filter Tabs & Search */}
         <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-2xs space-y-4">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center space-x-1.5 overflow-x-auto pb-1">
@@ -303,7 +337,14 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                     <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
                       <div>
                         <span className="text-slate-400 block text-[10px] uppercase font-bold">Mahsulot</span>
-                        <span className="font-bold text-slate-800">Tovar #{order.product || '—'}</span>
+                        <span className="font-bold text-slate-800">
+                          {order.product_name || `Tovar #${order.product || '—'}`}
+                        </span>
+                        {order.stream_name && (
+                          <span className="block text-[10px] text-emerald-600 font-semibold">
+                            Oqim: {order.stream_name}
+                          </span>
+                        )}
                       </div>
                       <div className="text-right">
                         <span className="text-slate-400 block text-[10px] uppercase font-bold">Summa</span>
@@ -325,7 +366,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                         </button>
                         <button
                           type="button"
-                          onClick={() => quickChangeStatus(id, 'callback')}
+                          onClick={() => quickChangeStatus(id, 'calback')}
                           className="py-2 px-3 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 font-bold text-xs rounded-xl border border-cyan-200 transition cursor-pointer"
                         >
                           Qayta aloqa
@@ -401,6 +442,8 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
               );
             })}
           </div>
+        )}
+          </>
         )}
       </main>
 

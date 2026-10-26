@@ -6,6 +6,7 @@ import LiderShopDashboard from './LiderShopDashboard';
 import AdminLogin from './AdminLogin';
 import CrmDashboard from '../crm/CrmDashboard';
 import ProductsAdminSection from './sections/ProductsAdminSection';
+import AffiliatePaymentSection from './sections/AffiliatePaymentSection';
 import GlobalAuditHistory from '../crm/GlobalAuditHistory';
 import GenericAdminSection from './sections/GenericAdminSection';
 
@@ -23,15 +24,7 @@ export default function SecondAdminLayout({ onGoToStore, onGoToAdmin, onSelectPr
   const activeTitle = activeItem ? activeItem.label : 'Analitika & Moliya';
 
   const handleTileSelect = (statusId) => {
-    let tab = 'all';
-    if (statusId === 'new') tab = 'new';
-    else if (statusId === 'delivering') tab = 'delivering';
-    else if (statusId === 'archived') tab = 'archived';
-    else if (statusId === 'returned') tab = 'returned';
-    else if (statusId === 'ready') tab = 'ready';
-    else if (statusId === 'hold') tab = 'hold';
-
-    setSelectedStatusFilter(tab);
+    setSelectedStatusFilter(statusId || 'all');
     setActiveMenu('orders_view');
   };
 
@@ -74,6 +67,14 @@ export default function SecondAdminLayout({ onGoToStore, onGoToAdmin, onSelectPr
             />
           )}
 
+          {activeMenu === 'payment' && (
+            <AffiliatePaymentSection showForm={true} />
+          )}
+
+          {activeMenu === 'balance_history' && (
+            <AffiliatePaymentSection showForm={false} />
+          )}
+
           {activeMenu === 'statistics' && (
             <GlobalAuditHistory />
           )}
@@ -99,6 +100,8 @@ export default function SecondAdminLayout({ onGoToStore, onGoToAdmin, onSelectPr
             'dashboard',
             'orders_view',
             'offers',
+            'payment',
+            'balance_history',
             'statistics',
             'api_docs',
           ].includes(activeMenu) && (

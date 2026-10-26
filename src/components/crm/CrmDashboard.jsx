@@ -31,6 +31,7 @@ export const STATUS_CONFIG = {
   later: { label: 'Keyin oladi', bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200', dot: 'bg-indigo-500' },
   hold: { label: 'Hold', bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200', dot: 'bg-orange-500' },
   callback: { label: 'Qayta aloqa', bg: 'bg-cyan-50', text: 'text-cyan-700', border: 'border-cyan-200', dot: 'bg-cyan-500' },
+  calback: { label: 'Qayta aloqa', bg: 'bg-cyan-50', text: 'text-cyan-700', border: 'border-cyan-200', dot: 'bg-cyan-500' },
   archived: { label: 'Arxiv', bg: 'bg-slate-900', text: 'text-white', border: 'border-slate-900', dot: 'bg-emerald-400' },
   returned: { label: 'Qaytib kelgan', bg: 'bg-red-50', text: 'text-red-700', border: 'border-red-200', dot: 'bg-red-500' },
   canceled: { label: 'Bekor qilingan', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', dot: 'bg-rose-500' },
@@ -385,8 +386,12 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                             ${Number(order.price).toLocaleString()}
                           </span>
                           <p className="text-[11px] text-slate-400 font-medium">
-                            Tovar #{order.product || "Noma'lum"}
-                            {order.stream ? ` • Oqim #${order.stream}` : ''}
+                            {order.product_name || `Tovar #${order.product || "Noma'lum"}`}
+                            {order.stream_name
+                              ? ` • Oqim: ${order.stream_name}`
+                              : order.stream
+                              ? ` • Oqim #${order.stream}`
+                              : ''}
                           </p>
                         </div>
                       </td>
@@ -401,18 +406,20 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                       </td>
 
                       <td className="px-5 py-4 text-slate-600 space-y-1">
-                        {order.operator && (
+                        {(order.operator_username || order.operator) && (
                           <div className="text-[11px] font-semibold text-slate-700">
-                            Op: #{order.operator}
+                            Op: {order.operator_username || `#${order.operator}`}
                           </div>
                         )}
-                        {order.courier ? (
+                        {order.courier_username || order.courier ? (
                           <span className="inline-flex items-center space-x-1 bg-slate-100 px-2 py-0.5 rounded-lg font-bold text-[10px] text-slate-800">
                             <Truck className="w-3 h-3 text-emerald-600" />
-                            <span>Kuryer #{order.courier}</span>
+                            <span>{order.courier_username || `Kuryer #${order.courier}`}</span>
                           </span>
                         ) : (
-                          !order.operator && <span className="text-slate-400 text-[11px]">Biriktirilmagan</span>
+                          !order.operator && !order.operator_username && (
+                            <span className="text-slate-400 text-[11px]">Biriktirilmagan</span>
+                          )
                         )}
                       </td>
 

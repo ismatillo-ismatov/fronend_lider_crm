@@ -1,9 +1,10 @@
 import React from 'react';
-import { Sparkles, ShieldCheck, PhoneCall, LayoutGrid, BarChart3, Headphones, LogIn, User } from 'lucide-react';
+import { Sparkles, ShieldCheck, PhoneCall, LayoutGrid, BarChart3, Headphones, LogIn, User, UserPlus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { getRouteForRole } from '../../services/authService';
 
 export default function Header({ onLogoClick, onNavigate }) {
-  const { isAuthenticated, user, setIsLoginModalOpen } = useAuth();
+  const { isAuthenticated, user, openLoginModal } = useAuth();
 
   return (
     <header className="sticky top-0 z-40 bg-white/85 backdrop-blur-xl border-b border-slate-200/80 shadow-2xs">
@@ -93,21 +94,31 @@ export default function Header({ onLogoClick, onNavigate }) {
             {isAuthenticated ? (
               <button
                 type="button"
-                onClick={() => onNavigate && onNavigate('/admin')}
+                onClick={() => onNavigate && onNavigate(getRouteForRole(user?.role))}
                 className="flex items-center space-x-2 px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-emerald-600 text-white text-xs font-bold transition-all shadow-md shadow-slate-900/10 cursor-pointer"
               >
                 <User className="w-3.5 h-3.5 text-emerald-400" />
                 <span>{user?.username || 'Kabinet'}</span>
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => setIsLoginModalOpen(true)}
-                className="flex items-center space-x-2 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-600/20 cursor-pointer"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>Xodim kirishi</span>
-              </button>
+              <div className="flex items-center space-x-2">
+                <button
+                  type="button"
+                  onClick={() => openLoginModal('register')}
+                  className="flex items-center space-x-1.5 px-3.5 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Ro'yxatdan o'tish</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openLoginModal('login')}
+                  className="flex items-center space-x-1.5 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-600/20 cursor-pointer"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Kirish</span>
+                </button>
+              </div>
             )}
           </div>
         </div>

@@ -104,9 +104,9 @@ export default function LiderShopDashboard({ onSelectStatus }) {
       badge: 'bg-orange-500 text-white',
     },
     {
-      id: 'callback',
+      id: 'calback',
       title: 'Qayta aloqa',
-      value: stats.callback_orders ?? 0,
+      value: stats.callback_orders ?? stats.calback_orders ?? 0,
       icon: PhoneCall,
       badge: 'bg-cyan-600 text-white',
     },
@@ -135,6 +135,8 @@ export default function LiderShopDashboard({ onSelectStatus }) {
 
   const mainBalanceVal = finances.main_balance ?? finances.main_balances ?? 0;
   const holdBalanceVal = finances.hold_balance ?? 0;
+  const paidAmountVal = finances.paid_amount ?? 0;
+  const pendingPayoutsVal = finances.pending_payouts ?? 0;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -216,45 +218,83 @@ export default function LiderShopDashboard({ onSelectStatus }) {
         </div>
       </div>
 
-      {/* Two Large Balances Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="relative overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-800 text-white p-7 rounded-3xl shadow-lg flex items-center justify-between">
-          <div className="space-y-3 z-10">
-            <span className="text-xs font-bold text-emerald-100 uppercase tracking-widest">
-              Asosiy balans (Delivered + Archived)
+      {/* Four Financial Balances Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="relative overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-800 text-white p-6 rounded-3xl shadow-lg flex items-center justify-between">
+          <div className="space-y-2 z-10">
+            <span className="text-[11px] font-bold text-emerald-100 uppercase tracking-widest block">
+              Asosiy balans
             </span>
-            <div className="flex items-baseline space-x-2">
-              <p className="text-4xl sm:text-5xl font-black tracking-tight">
+            <div className="flex items-baseline space-x-1.5">
+              <p className="text-3xl sm:text-4xl font-black tracking-tight">
                 {Number(mainBalanceVal).toLocaleString()}
               </p>
-              <span className="px-2.5 py-1 rounded-lg bg-white/15 text-xs font-bold">
-                $
-              </span>
+              <span className="px-2 py-0.5 rounded-lg bg-white/15 text-xs font-bold">$</span>
             </div>
+            <p className="text-[10px] text-emerald-100/80">Yechishga tayyor sof balans</p>
           </div>
-
-          <div className="opacity-20 pointer-events-none pr-2">
-            <Wallet className="w-24 h-24 stroke-[1.5]" />
+          <div className="opacity-20 pointer-events-none">
+            <Wallet className="w-16 h-16 stroke-[1.5]" />
           </div>
         </div>
 
-        <div className="relative overflow-hidden bg-slate-900 text-white p-7 rounded-3xl border border-slate-800 shadow-lg flex items-center justify-between">
-          <div className="space-y-3 z-10">
-            <span className="text-xs font-bold text-amber-400 uppercase tracking-widest">
-              Hold balans (Jarayondagi 7 ta status)
+        <div className="relative overflow-hidden bg-slate-900 text-white p-6 rounded-3xl border border-slate-800 shadow-lg flex items-center justify-between">
+          <div className="space-y-2 z-10">
+            <span className="text-[11px] font-bold text-amber-400 uppercase tracking-widest block">
+              Hold balans
             </span>
-            <div className="flex items-baseline space-x-2">
-              <p className="text-4xl sm:text-5xl font-black tracking-tight text-white">
+            <div className="flex items-baseline space-x-1.5">
+              <p className="text-3xl sm:text-4xl font-black tracking-tight text-white">
                 {Number(holdBalanceVal).toLocaleString()}
               </p>
-              <span className="px-2.5 py-1 rounded-lg bg-amber-400/15 text-amber-300 text-xs font-bold border border-amber-400/30">
+              <span className="px-2 py-0.5 rounded-lg bg-amber-400/15 text-amber-300 text-xs font-bold border border-amber-400/30">
                 $
               </span>
             </div>
+            <p className="text-[10px] text-slate-400">Jarayondagi 7 ta status</p>
           </div>
+          <div className="opacity-15 pointer-events-none text-amber-400">
+            <Hourglass className="w-16 h-16 stroke-[1.5]" />
+          </div>
+        </div>
 
-          <div className="opacity-15 pointer-events-none pr-2 text-amber-400">
-            <Hourglass className="w-24 h-24 stroke-[1.5]" />
+        <div className="relative overflow-hidden bg-white p-6 rounded-3xl border border-slate-200/90 shadow-2xs flex items-center justify-between">
+          <div className="space-y-2 z-10">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest block">
+              Kutilayotgan to'lovlar
+            </span>
+            <div className="flex items-baseline space-x-1.5">
+              <p className="text-3xl sm:text-4xl font-black tracking-tight text-amber-600">
+                {Number(pendingPayoutsVal).toLocaleString()}
+              </p>
+              <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200">
+                $
+              </span>
+            </div>
+            <p className="text-[10px] text-slate-400">Pending payout so'rovlari</p>
+          </div>
+          <div className="text-amber-500/20 pointer-events-none">
+            <Clock className="w-16 h-16 stroke-[1.5]" />
+          </div>
+        </div>
+
+        <div className="relative overflow-hidden bg-white p-6 rounded-3xl border border-slate-200/90 shadow-2xs flex items-center justify-between">
+          <div className="space-y-2 z-10">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest block">
+              To'lab berilgan
+            </span>
+            <div className="flex items-baseline space-x-1.5">
+              <p className="text-3xl sm:text-4xl font-black tracking-tight text-emerald-600">
+                {Number(paidAmountVal).toLocaleString()}
+              </p>
+              <span className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
+                $
+              </span>
+            </div>
+            <p className="text-[10px] text-slate-400">Tasdiqlangan to'lovlar</p>
+          </div>
+          <div className="text-emerald-500/20 pointer-events-none">
+            <CheckCircle2 className="w-16 h-16 stroke-[1.5]" />
           </div>
         </div>
       </div>

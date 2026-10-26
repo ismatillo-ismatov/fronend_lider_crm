@@ -6,6 +6,7 @@ import ProductDetailPage from './components/vitrina/ProductDetailPage';
 import FirstAdminLayout from './components/admin/FirstAdminLayout';
 import SecondAdminLayout from './components/admin/SecondAdminLayout';
 import OperatorCourierLayout from './components/admin/OperatorCourierLayout';
+import AdminLogin from './components/admin/AdminLogin';
 import LoginModal from './components/auth/LoginModal';
 
 function getActiveRoute() {
@@ -13,6 +14,13 @@ function getActiveRoute() {
   const host = window.location.hostname.toLowerCase();
   const path = window.location.pathname.toLowerCase();
   const hash = window.location.hash.toLowerCase();
+
+  if (path.startsWith('/register') || hash.startsWith('#/register')) {
+    return 'register_page';
+  }
+  if (path.startsWith('/login') || hash.startsWith('#/login')) {
+    return 'login_page';
+  }
 
   // 4-chi Panel: Operator va Kuryer ishchi paneli (/operator yoki /courier)
   if (
@@ -75,6 +83,18 @@ function AppContent() {
     window.history.pushState({}, '', path);
     setCurrentRoute(getActiveRoute());
   };
+
+  if (currentRoute === 'register_page' || currentRoute === 'login_page') {
+    return (
+      <AdminLogin
+        initialMode={currentRoute === 'register_page' ? 'register' : 'login'}
+        onGoToStore={() => {
+          setSelectedProductId(null);
+          navigateTo('/');
+        }}
+      />
+    );
+  }
 
   // 4-chi Panel: Operator va Kuryer ishchi paneli (/operator)
   if (currentRoute === 'operator_panel') {

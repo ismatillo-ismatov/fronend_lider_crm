@@ -7,6 +7,8 @@ import CrmDashboard from '../crm/CrmDashboard';
 import CouriersAdminSection from './sections/CouriersAdminSection';
 import ProductsAdminSection from './sections/ProductsAdminSection';
 import CategoriesAdminSection from './sections/CategoriesAdminSection';
+import AdminPaymentRequestsSection from './sections/AdminPaymentRequestsSection';
+import UsersApprovalAdminSection from './sections/UsersApprovalAdminSection';
 import GlobalAuditHistory from '../crm/GlobalAuditHistory';
 import GenericAdminSection from './sections/GenericAdminSection';
 import { ordersService } from '../../services/ordersService';
@@ -69,6 +71,22 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+          {activeMenu === 'users' && (
+            <UsersApprovalAdminSection
+              defaultRole="all"
+              title="Foydalanuvchilar va Tasdiqlash Markazi"
+              subtitle="Yangi ro'yxatdan o'tgan Targetolog, Operator va Kuryerlarni tasdiqlash yoki rad etish"
+            />
+          )}
+
+          {activeMenu === 'operators' && (
+            <UsersApprovalAdminSection
+              defaultRole="operator"
+              title="Operatorlar va Yangi So'rovlarni Tasdiqlash"
+              subtitle="Call-center operatorlarini tasdiqlash (Approve) yoki rad etish (Reject)"
+            />
+          )}
+
           {activeMenu === 'couriers' && (
             <CouriersAdminSection
               orders={orders}
@@ -82,6 +100,14 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
 
           {activeMenu === 'returned_orders' && (
             <CrmDashboard initialTab="returned" />
+          )}
+
+          {activeMenu === 'payment_admin' && (
+            <AdminPaymentRequestsSection defaultRole="" />
+          )}
+
+          {activeMenu === 'payment_operator' && (
+            <AdminPaymentRequestsSection defaultRole="operator" />
           )}
 
           {activeMenu === 'products' && (
@@ -99,9 +125,13 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
           )}
 
           {![
+            'users',
+            'operators',
             'couriers',
             'orders',
             'returned_orders',
+            'payment_admin',
+            'payment_operator',
             'products',
             'categories',
             'order_history',

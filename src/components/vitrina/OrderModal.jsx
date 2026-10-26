@@ -19,11 +19,6 @@ export default function OrderModal({ product, onClose, onSuccess }) {
     e.preventDefault();
     setError('');
 
-    if (!isAuthenticated) {
-      setError('Buyurtma yaratish uchun tizimga kirishingiz (JWT Token) talab qilinadi.');
-      return;
-    }
-
     if (!customerName.trim() || !customerPhone.trim()) {
       setError("Mijoz ismi va telefon raqamini to'ldiring");
       return;
@@ -147,25 +142,6 @@ export default function OrderModal({ product, onClose, onSuccess }) {
                 <p className="text-base font-black text-emerald-600">${Number(product.price).toLocaleString()}</p>
               </div>
             </div>
-
-            {!isAuthenticated && (
-              <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-xs flex items-start space-x-2.5">
-                <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
-                <div className="space-y-2 flex-1">
-                  <p className="font-medium">
-                    Yangi buyurtma kiritish uchun Operator / Xodim hisobiga kirish lozim.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setIsLoginModalOpen(true)}
-                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-900 hover:bg-emerald-600 text-white rounded-xl font-bold text-xs transition cursor-pointer"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>CRM ga kirish</span>
-                  </button>
-                </div>
-              </div>
-            )}
 
             {error && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs flex items-center space-x-2 font-medium">

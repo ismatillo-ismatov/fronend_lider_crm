@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Bike, Plus, Search, CheckCircle } from 'lucide-react';
+import UsersApprovalAdminSection from './UsersApprovalAdminSection';
 
 export default function CouriersAdminSection({ orders = [], onSelectOrder }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -42,7 +43,13 @@ export default function CouriersAdminSection({ orders = [], onSelectOrder }) {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
+      <UsersApprovalAdminSection
+        defaultRole="courier"
+        title="Kuryerlar Ro'yxati va Yangi Kuryerlarni Tasdiqlash"
+        subtitle="Yangi ro'yxatdan o'tgan kuryerlarni tasdiqlash (Approve) yoki rad etish (Reject)"
+      />
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200/90 shadow-2xs">
         <div className="flex items-center space-x-3.5">
           <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-600/20">

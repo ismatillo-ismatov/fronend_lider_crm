@@ -10,7 +10,7 @@ export const STATUS_OPTIONS = [
   { value: 'delivered', label: 'Yetkazib berilgan', color: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
   { value: 'later', label: 'Keyin oladi', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   { value: 'hold', label: 'Hold', color: 'bg-orange-50 text-orange-700 border-orange-200' },
-  { value: 'callback', label: 'Qayta aloqa', color: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
+  { value: 'calback', label: 'Qayta aloqa', color: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
   { value: 'archived', label: 'Arxiv', color: 'bg-slate-900 text-white border-slate-900' },
   { value: 'returned', label: 'Qaytib kelgan', color: 'bg-red-50 text-red-700 border-red-200' },
   { value: 'canceled', label: 'Bekor qilingan', color: 'bg-rose-50 text-rose-700 border-rose-200' },

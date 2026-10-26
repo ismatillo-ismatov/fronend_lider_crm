@@ -74,11 +74,6 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
     e.preventDefault();
     setOrderError('');
 
-    if (!isAuthenticated) {
-      setOrderError('Buyurtma saqlash uchun tizimga operator/xodim sifatida kirish talab qilinadi.');
-      return;
-    }
-
     if (!customerName.trim() || !customerPhone.trim()) {
       setOrderError("Mijoz ismi va telefon raqamini to'liq kiriting");
       return;
@@ -305,25 +300,6 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
               </div>
             ) : (
               <form onSubmit={handleOrderSubmit} className="space-y-4">
-                {!isAuthenticated && (
-                  <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-xs flex items-start space-x-2.5">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
-                    <div className="space-y-2 flex-1">
-                      <p className="font-medium">
-                        Buyurtma yaratish uchun xodim / operator sifatida avtorizatsiyadan o'tishingiz kerak.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setIsLoginModalOpen(true)}
-                        className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-900 hover:bg-emerald-600 text-white rounded-xl font-bold text-xs transition cursor-pointer"
-                      >
-                        <LogIn className="w-3.5 h-3.5" />
-                        <span>Hisobga kirish</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
                 {orderError && (
                   <div className="p-3 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs flex items-center space-x-2 font-medium">
                     <AlertCircle className="w-4 h-4 shrink-0" />
