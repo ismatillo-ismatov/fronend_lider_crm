@@ -1,43 +1,6 @@
 import React, { useState } from 'react';
-import {
-  Users,
-  Headphones,
-  BarChart2,
-  Bike,
-  Package,
-  FileText,
-  CornerUpLeft,
-  Banknote,
-  Wallet,
-  Menu,
-  Boxes,
-  Activity,
-  Info,
-  ShieldAlert,
-  Bookmark,
-  Send,
-  Search,
-  X,
-} from 'lucide-react';
-
-export const ADMIN_MENU_ITEMS = [
-  { id: 'users', label: 'Foydalanuvchilar', icon: Users },
-  { id: 'operators', label: 'Operatorlar', icon: Headphones },
-  { id: 'efficiency', label: 'Operatorlar samaradorligi', icon: BarChart2 },
-  { id: 'couriers', label: 'Kuryerlar', icon: Bike },
-  { id: 'courier_packages', label: 'Kuryer paketlari', icon: Package, badgeKey: 'courierPackagesCount' },
-  { id: 'orders', label: 'Buyurtmalar', icon: FileText, badgeKey: 'ordersCount' },
-  { id: 'returned_orders', label: 'Qaytib kelgan buyurtmalar', icon: CornerUpLeft, badgeKey: 'returnedCount' },
-  { id: 'payment_admin', label: "Pul so'rovi (admin)", icon: Banknote },
-  { id: 'payment_operator', label: "Pul so'rovi (operator)", icon: Wallet },
-  { id: 'categories', label: 'Kategoriyalar', icon: Menu },
-  { id: 'products', label: 'Mahsulotlar', icon: Boxes },
-  { id: 'order_history', label: 'Buyurtmalar tarixi', icon: Activity },
-  { id: 'contest', label: 'Konkurs', icon: Info },
-  { id: 'blacklist', label: "Qora ro'yxat", icon: ShieldAlert },
-  { id: 'seo', label: 'SEO', icon: Bookmark },
-  { id: 'telegram_bot', label: 'Telegram Bot', icon: Send },
-];
+import { Search, X } from 'lucide-react';
+import { ADMIN_MENU_ITEMS } from '../../utils/adminMenus';
 
 export default function AdminSidebar({
   activeMenu,

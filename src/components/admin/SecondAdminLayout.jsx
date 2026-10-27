@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import LiderShopSidebar, { LIDERSHOP_MENU_ITEMS } from './LiderShopSidebar';
+import LiderShopSidebar from './LiderShopSidebar';
+import { LIDERSHOP_MENU_ITEMS } from '../../utils/adminMenus';
 import LiderShopHeader from './LiderShopHeader';
 import LiderShopDashboard from './LiderShopDashboard';
 import AdminLogin from './AdminLogin';

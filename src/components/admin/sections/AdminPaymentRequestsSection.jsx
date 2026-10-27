@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { paymentsService } from '../../../services/paymentsService';
-import { formatCardNumber } from './AffiliatePaymentSection';
+import { formatCardNumber } from '../../../utils/orderStatusConfig';
 import {
   Banknote,
   CheckCircle2,

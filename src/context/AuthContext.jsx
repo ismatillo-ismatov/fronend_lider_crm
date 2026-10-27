@@ -44,7 +44,6 @@ export const AuthProvider = ({ children }) => {
   };
 
   const register = async (payload) => {
-    // Ro'yxatdan o'tganda foydalanuvchini tizimga kiritmaymiz!
     return authService.register(payload);
   };
 

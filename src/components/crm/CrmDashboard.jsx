@@ -4,6 +4,7 @@ import { ordersService } from '../../services/ordersService';
 import OrderStatusModal from './OrderStatusModal';
 import OrderHistoryModal from './OrderHistoryModal';
 import GlobalAuditHistory from './GlobalAuditHistory';
+import { STATUS_CONFIG } from '../../utils/orderStatusConfig';
 import {
   Truck,
   Search,
@@ -21,21 +22,6 @@ import {
   Banknote,
   Calendar,
 } from 'lucide-react';
-
-export const STATUS_CONFIG = {
-  new: { label: 'Yangi buyurtmalar', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', dot: 'bg-emerald-500' },
-  accepted: { label: 'Qabul qilingan', bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200', dot: 'bg-blue-500' },
-  ready: { label: 'Dostafkaga tayyor', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', dot: 'bg-amber-500' },
-  delivering: { label: 'Yetkazilmoqda', bg: 'bg-teal-50', text: 'text-teal-700', border: 'border-teal-200', dot: 'bg-teal-500' },
-  delivered: { label: 'Yetkazib berilgan', bg: 'bg-emerald-100', text: 'text-emerald-800', border: 'border-emerald-300', dot: 'bg-emerald-600' },
-  later: { label: 'Keyin oladi', bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200', dot: 'bg-indigo-500' },
-  hold: { label: 'Hold', bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200', dot: 'bg-orange-500' },
-  callback: { label: 'Qayta aloqa', bg: 'bg-cyan-50', text: 'text-cyan-700', border: 'border-cyan-200', dot: 'bg-cyan-500' },
-  calback: { label: 'Qayta aloqa', bg: 'bg-cyan-50', text: 'text-cyan-700', border: 'border-cyan-200', dot: 'bg-cyan-500' },
-  archived: { label: 'Arxiv', bg: 'bg-slate-900', text: 'text-white', border: 'border-slate-900', dot: 'bg-emerald-400' },
-  returned: { label: 'Qaytib kelgan', bg: 'bg-red-50', text: 'text-red-700', border: 'border-red-200', dot: 'bg-red-500' },
-  canceled: { label: 'Bekor qilingan', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', dot: 'bg-rose-500' },
-};
 
 export default function CrmDashboard({ initialTab = 'all' }) {
   const { isAuthenticated, user, setIsLoginModalOpen } = useAuth();

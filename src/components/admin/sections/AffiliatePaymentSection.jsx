@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { paymentsService } from '../../../services/paymentsService';
 import { ordersService } from '../../../services/ordersService';
+import { formatCardNumber } from '../../../utils/orderStatusConfig';
 import {
   CreditCard,
   Wallet,
@@ -34,11 +35,6 @@ const STATUS_BADGE = {
     icon: XCircle,
   },
 };
-
-export function formatCardNumber(val) {
-  const digits = String(val || '').replace(/\D/g, '').slice(0, 16);
-  return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-}
 
 export default function AffiliatePaymentSection({ showForm = true }) {
   const [finances, setFinances] = useState({});

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import AdminSidebar, { ADMIN_MENU_ITEMS } from './AdminSidebar';
+import AdminSidebar from './AdminSidebar';
+import { ADMIN_MENU_ITEMS } from '../../utils/adminMenus';
 import AdminTopNavbar from './AdminTopNavbar';
 import AdminLogin from './AdminLogin';
 import CrmDashboard from '../crm/CrmDashboard';

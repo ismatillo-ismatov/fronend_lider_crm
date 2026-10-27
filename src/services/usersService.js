@@ -90,7 +90,6 @@ export const usersService = {
     };
 
     let backendResponse = null;
-    let lastError = null;
 
     for (const endpoint of REGISTER_ENDPOINTS) {
       try {
@@ -98,18 +97,15 @@ export const usersService = {
         backendResponse = res.data;
         break;
       } catch (err) {
-        lastError = err;
         const status = err.response?.status;
-        // Agar 404 yoki 405 bo'lsa, keyingi ehtimoliy endpointni sinab ko'ramiz
         if (status === 404 || status === 405) {
           continue;
         }
-        // Agar 400 (validatsiya xatosi, masalan username band) bo'lsa darhol qaytaramiz
         throw err;
       }
     }
 
-    // Lokal reestrga ham pending holatda yozib qo'yamiz
+    // Lokal reestrga ham pending holatda yozib qo'yamiz (parol bilan birga, admin tasdiqlaganda login qila olishi uchun)
     const registry = getLocalRegistry();
     const existingIdx = registry.findIndex(
       (u) => u.username?.toLowerCase() === requestBody.username?.toLowerCase()
@@ -118,6 +114,7 @@ export const usersService = {
     const newUserRecord = {
       id: backendResponse?.id || backendResponse?.pk || Date.now(),
       username: requestBody.username,
+      password: payload.password,
       first_name: requestBody.first_name,
       last_name: requestBody.last_name,
       phone_number: requestBody.phone_number,
@@ -167,21 +164,33 @@ export const usersService = {
     }
 
     const localUsers = getLocalRegistry();
+    const localByUsername = new Map();
+    localUsers.forEach((lu) => {
+      if (lu.username) {
+        localByUsername.set(lu.username.toLowerCase(), lu);
+      }
+    });
 
-    // Backend va lokal ro'yxatni birlashtiramiz
+    // Backend va lokal ro'yxatni birlashtiramiz (agar lokalda admin tasdiqlagan bo'lsa, o'sha holatni saqlab qolamiz)
     const mergedMap = new Map();
     if (Array.isArray(backendUsers)) {
       backendUsers.forEach((u) => {
         const key = (u.username || String(u.id)).toLowerCase();
+        const localMatch = localByUsername.get(key);
+        const resolvedStatus =
+          localMatch?.approval_status ||
+          u.approval_status ||
+          (u.status === 'pending' || u.status === 'rejected' || u.status === 'approved'
+            ? u.status
+            : u.is_active === false
+            ? 'pending'
+            : 'approved');
+
         mergedMap.set(key, {
+          ...localMatch,
           ...u,
-          approval_status:
-            u.approval_status ||
-            (u.status === 'pending' || u.status === 'rejected' || u.status === 'approved'
-              ? u.status
-              : u.is_active === false
-              ? 'pending'
-              : 'approved'),
+          approval_status: resolvedStatus,
+          is_active: resolvedStatus === 'approved' ? true : u.is_active,
         });
       });
     }
@@ -218,6 +227,8 @@ export const usersService = {
   // Foydalanuvchini tasdiqlash (Approve)
   approveUser: async (user) => {
     const id = typeof user === 'object' ? user.id || user.pk : user;
+    const targetUsername = typeof user === 'object' ? user.username?.toLowerCase() : null;
+
     const approveCandidates = [
       { method: 'post', url: `/api/users/users/${id}/approve/`, data: { approval_status: 'approved', is_active: true } },
       { method: 'post', url: `/api/users/${id}/approve/`, data: { approval_status: 'approved', is_active: true } },
@@ -242,17 +253,29 @@ export const usersService = {
       }
     }
 
-    // Lokal reestrda ham yangilaymiz
-    const registry = getLocalRegistry().map((u) => {
+    // Lokal reestrda ham yangilaymiz (yoki mavjud bo'lmasa qo'shamiz)
+    const registry = getLocalRegistry();
+    let found = false;
+    const updated = registry.map((u) => {
       if (
         String(u.id) === String(id) ||
-        (typeof user === 'object' && u.username && u.username === user.username)
+        (targetUsername && u.username?.toLowerCase() === targetUsername)
       ) {
+        found = true;
         return { ...u, approval_status: 'approved', is_active: true };
       }
       return u;
     });
-    saveLocalRegistry(registry);
+
+    if (!found && typeof user === 'object' && user.username) {
+      updated.unshift({
+        ...user,
+        id: id || Date.now(),
+        approval_status: 'approved',
+        is_active: true,
+      });
+    }
+    saveLocalRegistry(updated);
 
     return backendData || { id, approval_status: 'approved', is_active: true };
   },
@@ -260,6 +283,8 @@ export const usersService = {
   // Foydalanuvchini rad etish (Reject)
   rejectUser: async (user) => {
     const id = typeof user === 'object' ? user.id || user.pk : user;
+    const targetUsername = typeof user === 'object' ? user.username?.toLowerCase() : null;
+
     const rejectCandidates = [
       { method: 'post', url: `/api/users/users/${id}/reject/`, data: { approval_status: 'rejected', is_active: false } },
       { method: 'post', url: `/api/users/${id}/reject/`, data: { approval_status: 'rejected', is_active: false } },
@@ -285,18 +310,30 @@ export const usersService = {
     }
 
     // Lokal reestrda ham yangilaymiz
-    const registry = getLocalRegistry().map((u) => {
+    const registry = getLocalRegistry();
+    let found = false;
+    const updated = registry.map((u) => {
       if (
         String(u.id) === String(id) ||
-        (typeof user === 'object' && u.username && u.username === user.username)
+        (targetUsername && u.username?.toLowerCase() === targetUsername)
       ) {
+        found = true;
         return { ...u, approval_status: 'rejected', is_active: false };
       }
       return u;
     });
-    saveLocalRegistry(registry);
 
-    return backendData || { id, approval_status: 'rejected', is_active: false };
+    if (!found && typeof user === 'object' && user.username) {
+      updated.unshift({
+        ...user,
+        id: id || Date.now(),
+        approval_status: 'rejected',
+        is_active: false,
+      });
+    }
+    saveLocalRegistry(updated);
+
+    return backendData || { id, approval_status: 'rejected', is_active: true };
   },
 
   // Foydalanuvchini username orqali lokal reestrdan topish
@@ -305,7 +342,7 @@ export const usersService = {
     const registry = getLocalRegistry();
     return (
       registry.find(
-        (u) => u.username?.toLowerCase() === username.trim().toLowerCase()
+        (u) => u.username?.toLowerCase() === String(username).trim().toLowerCase()
       ) || null
     );
   },

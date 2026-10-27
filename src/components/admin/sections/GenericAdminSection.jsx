@@ -1,5 +1,5 @@
 import React from 'react';
-import { ADMIN_MENU_ITEMS } from '../AdminSidebar';
+import { ADMIN_MENU_ITEMS } from '../../../utils/adminMenus';
 import { Info, CheckCircle2 } from 'lucide-react';
 
 export default function GenericAdminSection({ sectionId }) {

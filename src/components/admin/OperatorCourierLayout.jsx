@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { ordersService } from '../../services/ordersService';
-import OrderStatusModal, { STATUS_OPTIONS } from '../crm/OrderStatusModal';
+import OrderStatusModal from '../crm/OrderStatusModal';
 import OrderHistoryModal from '../crm/OrderHistoryModal';
-import { STATUS_CONFIG } from '../crm/CrmDashboard';
+import { STATUS_CONFIG } from '../../utils/orderStatusConfig';
 import AdminLogin from './AdminLogin';
 import AffiliatePaymentSection from './sections/AffiliatePaymentSection';
 import {

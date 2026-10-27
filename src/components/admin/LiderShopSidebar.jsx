@@ -1,30 +1,6 @@
 import React from 'react';
-import {
-  LayoutDashboard,
-  Monitor,
-  Share2,
-  Gem,
-  ClipboardList,
-  Inbox,
-  Layers,
-  Code,
-  Globe,
-  ChevronRight,
-  ArrowUpRight,
-  X,
-} from 'lucide-react';
-
-export const LIDERSHOP_MENU_ITEMS = [
-  { id: 'dashboard', label: 'Analitika & Moliya', icon: LayoutDashboard },
-  { id: 'offers', label: 'Offerlar katalogi', icon: Monitor },
-  { id: 'streams', label: 'Reklama oqimlari', icon: Share2 },
-  { id: 'payment', label: "To'lovlar", icon: Gem },
-  { id: 'balance_history', label: 'Balans tarixi', icon: ClipboardList },
-  { id: 'new_orders', label: 'Yangi buyurtmalar', icon: Inbox },
-  { id: 'statistics', label: 'Audit & Statistika', icon: Layers, hasSubmenu: true },
-  { id: 'api_docs', label: 'API hujjatlari', icon: Code },
-  { id: 'contest', label: 'Konkurs', icon: Globe },
-];
+import { ChevronRight, ArrowUpRight, X } from 'lucide-react';
+import { LIDERSHOP_MENU_ITEMS } from '../../utils/adminMenus';
 
 export default function LiderShopSidebar({
   activeMenu,

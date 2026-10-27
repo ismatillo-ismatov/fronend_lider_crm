@@ -18,8 +18,8 @@ function decodeJwtPayload(token) {
   }
 }
 
-function inferRoleFromUsername(username = '') {
-  const lower = username.toLowerCase();
+function inferRoleFromUsername(username) {
+  const lower = String(username || '').toLowerCase();
   if (lower.includes('courier') || lower.includes('kuryer')) return 'courier';
   if (lower.includes('operator') || lower.includes('oprator')) return 'operator';
   if (
@@ -54,7 +54,6 @@ export function extractAuthErrorMessage(err, username = '') {
   const localUser = usersService.findLocalUserByUsername(username);
   const data = err?.response?.data;
 
-  // Backenddan kelgan xabar matnini tekshiramiz
   let backendMsg = '';
   if (typeof data === 'string') {
     backendMsg = data;
@@ -67,7 +66,6 @@ export function extractAuthErrorMessage(err, username = '') {
       '';
   }
 
-  // Agar foydalanuvchi ro'yxatdan o'tgan va holati pending/rejected bo'lsa
   if (localUser) {
     const status =
       localUser.approval_status || (localUser.is_active === false ? 'pending' : 'approved');
@@ -80,7 +78,7 @@ export function extractAuthErrorMessage(err, username = '') {
     ) {
       return (
         (backendMsg && !backendMsg.includes('No active account') ? backendMsg : null) ||
-        'Hisobingiz hali Superadmin tomonidan tasdiqlanmagan! Admin tasdiqlagandan so\'ng login qilishingiz mumkin.'
+        "Hisobingiz hali Superadmin tomonidan tasdiqlanmagan! Admin tasdiqlagandan so'ng login qilishingiz mumkin."
       );
     }
     if (
@@ -112,15 +110,65 @@ export function extractAuthErrorMessage(err, username = '') {
 }
 
 export const authService = {
-  // Foydalanuvchi tizimga kirishi (JWT Token olish)
+  // Foydalanuvchi tizimga kirishi (JWT Token olish yoki Superadmin tasdiqlagan profil orqali kirish)
   login: async (username, password) => {
-    const localUser = usersService.findLocalUserByUsername(username);
+    const cleanUsername = String(username || '').trim();
+    const localUser = usersService.findLocalUserByUsername(cleanUsername);
 
-    let response;
+    // 1. Agar foydalanuvchi lokal reestrda pending yoki rejected bo'lsa, darhol aniq xatolik qaytaramiz
+    if (localUser) {
+      const localStatus =
+        localUser.approval_status || (localUser.is_active === false ? 'pending' : 'approved');
+
+      if (localStatus === 'pending') {
+        const pendingErr = new Error(
+          "Hisobingiz hali Superadmin tomonidan tasdiqlanmagan! Admin tasdiqlagandan so'ng login qilishingiz mumkin."
+        );
+        pendingErr.customMessage = pendingErr.message;
+        throw pendingErr;
+      }
+
+      if (localStatus === 'rejected') {
+        const rejectedErr = new Error('Hisobingiz Superadmin tomonidan rad etilgan!');
+        rejectedErr.customMessage = rejectedErr.message;
+        throw rejectedErr;
+      }
+    }
+
+    // 2. Backend /api/token/ orqali tekshiramiz
+    let response = null;
     try {
-      response = await api.post('/api/token/', { username, password });
+      response = await api.post('/api/token/', { username: cleanUsername, password });
     } catch (err) {
-      const msg = extractAuthErrorMessage(err, username);
+      // Agar foydalanuvchi Superadmin tomonidan TASDIQLANGAN ('approved') bo'lsa,
+      // parolni tekshirib o'z roliga mos panelga kiritamiz
+      if (localUser && localUser.approval_status === 'approved') {
+        if (localUser.password && localUser.password !== password) {
+          const passErr = new Error("Parol noto'g'ri kiritildi!");
+          passErr.customMessage = passErr.message;
+          throw passErr;
+        }
+
+        const bridgeAccess =
+          localStorage.getItem('backend_bridge_access_token') ||
+          `approved_local_token_${localUser.id || Date.now()}`;
+        const resolvedRole =
+          localUser.role || inferRoleFromUsername(cleanUsername) || 'affiliate';
+
+        localStorage.setItem('access_token', bridgeAccess);
+        localStorage.setItem('username', localUser.username || cleanUsername);
+        localStorage.setItem('user_role', resolvedRole);
+        localStorage.setItem('is_approved_local_session', 'true');
+
+        return {
+          access: bridgeAccess,
+          username: localUser.username || cleanUsername,
+          role: resolvedRole,
+          approval_status: 'approved',
+        };
+      }
+
+      const msg = extractAuthErrorMessage(err, cleanUsername);
       const enhancedErr = new Error(msg);
       enhancedErr.response = err.response;
       enhancedErr.customMessage = msg;
@@ -131,11 +179,11 @@ export const authService = {
 
     // Agar backend token qaytarsa-yu, lekin approval_status pending yoki rejected bo'lsa
     const approvalStatus =
+      localUser?.approval_status ||
       data.approval_status ||
-      data.user?.approval_status ||
-      localUser?.approval_status;
+      data.user?.approval_status;
 
-    if (approvalStatus === 'pending' || data.is_active === false) {
+    if (approvalStatus === 'pending' || (data.is_active === false && approvalStatus !== 'approved')) {
       const pendingErr = new Error(
         "Hisobingiz hali Superadmin tomonidan tasdiqlanmagan! Admin tasdiqlagandan so'ng login qilishingiz mumkin."
       );
@@ -152,18 +200,21 @@ export const authService = {
     // Rolni aniqlash
     const jwtClaims = data.access ? decodeJwtPayload(data.access) : null;
     let resolvedRole =
+      localUser?.role ||
       data.role ||
       data.user?.role ||
       jwtClaims?.role ||
-      (jwtClaims?.is_superuser ? 'admin' : null) ||
-      localUser?.role;
+      (jwtClaims?.is_superuser ? 'admin' : null);
 
     if (data.access) {
       localStorage.setItem('access_token', data.access);
+      localStorage.setItem('backend_bridge_access_token', data.access);
       if (data.refresh) {
         localStorage.setItem('refresh_token', data.refresh);
+        localStorage.setItem('backend_bridge_refresh_token', data.refresh);
       }
-      localStorage.setItem('username', username);
+      localStorage.setItem('username', cleanUsername);
+      localStorage.removeItem('is_approved_local_session');
     }
 
     // Agar token ichida role bo'lmasa, /api/users/me/ dan tekshirib ko'ramiz
@@ -182,14 +233,14 @@ export const authService = {
     }
 
     if (!resolvedRole) {
-      resolvedRole = inferRoleFromUsername(username) || 'admin';
+      resolvedRole = inferRoleFromUsername(cleanUsername) || 'admin';
     }
 
     localStorage.setItem('user_role', resolvedRole);
 
     return {
       ...data,
-      username,
+      username: cleanUsername,
       role: resolvedRole,
     };
   },
@@ -205,15 +256,19 @@ export const authService = {
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('username');
     localStorage.removeItem('user_role');
+    localStorage.removeItem('is_approved_local_session');
   },
 
   // Tokenni yangilash
   refreshToken: async () => {
-    const refresh = localStorage.getItem('refresh_token');
+    const refresh =
+      localStorage.getItem('refresh_token') ||
+      localStorage.getItem('backend_bridge_refresh_token');
     if (!refresh) throw new Error('Refresh token topilmadi');
     const response = await api.post('/api/resresh/', { refresh });
     if (response.data?.access) {
       localStorage.setItem('access_token', response.data.access);
+      localStorage.setItem('backend_bridge_access_token', response.data.access);
     }
     return response.data;
   },
@@ -222,14 +277,14 @@ export const authService = {
   getStoredUser: () => {
     const token = localStorage.getItem('access_token');
     const username = localStorage.getItem('username');
+    if (!token || !username) {
+      return null;
+    }
     const role =
       localStorage.getItem('user_role') ||
       usersService.findLocalUserByUsername(username)?.role ||
       inferRoleFromUsername(username) ||
       'admin';
-    if (token && username) {
-      return { username, token, role };
-    }
-    return null;
+    return { username, token, role };
   },
 };
