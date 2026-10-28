@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { getRouteForRole, normalizeRole } from '../../services/authService';
 import AdminSidebar from './AdminSidebar';
 import { ADMIN_MENU_ITEMS } from '../../utils/adminMenus';
 import AdminTopNavbar from './AdminTopNavbar';
@@ -15,14 +16,27 @@ import GenericAdminSection from './sections/GenericAdminSection';
 import { ordersService } from '../../services/ordersService';
 
 export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToDashboard }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [activeMenu, setActiveMenu] = useState('orders');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [orders, setOrders] = useState([]);
   const [dashboardData, setDashboardData] = useState(null);
 
+  const userRole = isAuthenticated
+    ? normalizeRole(user?.role, user?.username) || 'operator'
+    : null;
+  const isAdmin = userRole === 'admin';
+
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && !isAdmin && typeof window !== 'undefined') {
+      const target = getRouteForRole(userRole, user?.username);
+      window.history.replaceState({}, '', target);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  }, [isAuthenticated, isAdmin, userRole, user?.username]);
+
+  useEffect(() => {
+    if (isAuthenticated && isAdmin) {
       Promise.all([
         ordersService.getOrders().catch(() => []),
         ordersService.getDashboardStats().catch(() => null),
@@ -31,10 +45,14 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
         if (dashData) setDashboardData(dashData);
       });
     }
-  }, [isAuthenticated, activeMenu]);
+  }, [isAuthenticated, isAdmin, activeMenu]);
 
   if (!isAuthenticated) {
     return <AdminLogin onGoToStore={onGoToStore} />;
+  }
+
+  if (!isAdmin) {
+    return null;
   }
 
   const activeItem = ADMIN_MENU_ITEMS.find((m) => m.id === activeMenu);

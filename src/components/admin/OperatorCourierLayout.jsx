@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { normalizeRole } from '../../services/authService';
 import { ordersService } from '../../services/ordersService';
 import OrderStatusModal from '../crm/OrderStatusModal';
 import OrderHistoryModal from '../crm/OrderHistoryModal';
@@ -29,13 +30,15 @@ import {
 
 export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoToDashboard }) {
   const { isAuthenticated, user, logout } = useAuth();
+  const userRole = normalizeRole(user?.role, user?.username) || 'operator';
+  const isAdmin = userRole === 'admin';
   const isCourierPath =
     typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/courier');
   const [workspaceMode, setWorkspaceMode] = useState(
-    isCourierPath || user?.role === 'courier' ? 'courier' : 'operator'
+    userRole === 'courier' || (isAdmin && isCourierPath) ? 'courier' : 'operator'
   ); // 'operator' | 'courier' | 'payments'
   const [activeStatus, setActiveStatus] = useState(
-    isCourierPath || user?.role === 'courier' ? 'ready' : 'new'
+    userRole === 'courier' || (isAdmin && isCourierPath) ? 'ready' : 'new'
   );
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -43,14 +46,14 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
-    if (user?.role === 'courier') {
+    if (userRole === 'courier') {
       setWorkspaceMode('courier');
       setActiveStatus('ready');
-    } else if (user?.role === 'operator' || user?.role === 'oprator') {
+    } else if (userRole === 'operator') {
       setWorkspaceMode('operator');
       setActiveStatus('new');
     }
-  }, [user?.role]);
+  }, [userRole]);
 
   const [selectedOrderForStatus, setSelectedOrderForStatus] = useState(null);
   const [selectedOrderForHistory, setSelectedOrderForHistory] = useState(null);
@@ -133,38 +136,42 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
             </div>
           </div>
 
-          {/* Mode Switcher */}
+          {/* Mode Switcher (RBAC: Operator faqat Operator+To'lov; Kuryer faqat Kuryer+To'lov) */}
           <div className="flex items-center bg-slate-900 p-1 rounded-2xl border border-slate-800">
-            <button
-              type="button"
-              onClick={() => {
-                setWorkspaceMode('operator');
-                setActiveStatus('new');
-              }}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                workspaceMode === 'operator'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Headphones className="w-3.5 h-3.5" />
-              <span>Operator</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setWorkspaceMode('courier');
-                setActiveStatus('ready');
-              }}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                workspaceMode === 'courier'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Truck className="w-3.5 h-3.5" />
-              <span>Kuryer</span>
-            </button>
+            {(isAdmin || userRole === 'operator') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setWorkspaceMode('operator');
+                  setActiveStatus('new');
+                }}
+                className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  workspaceMode === 'operator'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Headphones className="w-3.5 h-3.5" />
+                <span>Operator</span>
+              </button>
+            )}
+            {(isAdmin || userRole === 'courier') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setWorkspaceMode('courier');
+                  setActiveStatus('ready');
+                }}
+                className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  workspaceMode === 'courier'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Truck className="w-3.5 h-3.5" />
+                <span>Kuryer</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setWorkspaceMode('payments')}
@@ -180,7 +187,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
           </div>
 
           <div className="flex items-center space-x-2">
-            {onGoToDashboard && (
+            {isAdmin && onGoToDashboard && (
               <button
                 type="button"
                 onClick={onGoToDashboard}
@@ -190,7 +197,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                 <span>Reklamachi</span>
               </button>
             )}
-            {onGoToAdmin && (
+            {isAdmin && onGoToAdmin && (
               <button
                 type="button"
                 onClick={onGoToAdmin}
@@ -200,14 +207,16 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                 <span>Superadmin</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={onGoToStore}
-              className="inline-flex items-center space-x-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition cursor-pointer"
-            >
-              <Store className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Vitrina</span>
-            </button>
+            {(isAdmin || userRole === 'operator') && (
+              <button
+                type="button"
+                onClick={onGoToStore}
+                className="inline-flex items-center space-x-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition cursor-pointer"
+              >
+                <Store className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Vitrina</span>
+              </button>
+            )}
             <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center space-x-1.5 text-xs font-bold">
               <User className="w-3.5 h-3.5 text-emerald-400" />
               <span>{user?.username}</span>

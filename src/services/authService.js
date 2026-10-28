@@ -18,10 +18,31 @@ function decodeJwtPayload(token) {
   }
 }
 
+export function normalizeRole(role, username = '') {
+  const uname = String(username || '').trim().toLowerCase();
+  const r = String(role || '').trim().toLowerCase();
+
+  // Agar madina yoki operator hisobi bo'lsa va tasodifan admin bo'lib qolgan bo'lsa
+  if (uname === 'madina' && (!r || r === 'admin' || r === 'superadmin')) {
+    return 'operator';
+  }
+
+  if (r === 'oprator' || r === 'operator') return 'operator';
+  if (r === 'courier' || r === 'kuryer') return 'courier';
+  if (r === 'affiliate' || r === 'targetolog') return 'affiliate';
+  if (r === 'admin' || r === 'superadmin') {
+    return 'admin';
+  }
+  return null;
+}
+
 function inferRoleFromUsername(username) {
-  const lower = String(username || '').toLowerCase();
+  const lower = String(username || '').trim().toLowerCase();
+  if (!lower) return 'operator';
+  if (lower === 'madina' || lower.includes('operator') || lower.includes('oprator')) {
+    return 'operator';
+  }
   if (lower.includes('courier') || lower.includes('kuryer')) return 'courier';
-  if (lower.includes('operator') || lower.includes('oprator')) return 'operator';
   if (
     lower.includes('affiliate') ||
     lower.includes('target') ||
@@ -29,25 +50,25 @@ function inferRoleFromUsername(username) {
   ) {
     return 'affiliate';
   }
-  if (lower.includes('admin') || lower.includes('super')) return 'admin';
-  return null;
+  if (lower === 'admin' || lower === 'superadmin' || lower.startsWith('admin')) {
+    return 'admin';
+  }
+  // Noma'lum oddiy userlarni xavfsizlik uchun aslo 'admin' qilmaymiz!
+  return 'operator';
 }
 
-export function getRouteForRole(role) {
-  const normalized = String(role || '').toLowerCase();
-  if (normalized === 'admin' || normalized === 'superadmin') {
+export function getRouteForRole(role, username = '') {
+  const normalized = normalizeRole(role, username) || inferRoleFromUsername(username);
+  if (normalized === 'admin') {
     return '/superadmin';
   }
   if (normalized === 'affiliate') {
     return '/targetolog';
   }
-  if (normalized === 'operator' || normalized === 'oprator') {
-    return '/operator';
-  }
   if (normalized === 'courier') {
     return '/courier';
   }
-  return '/superadmin';
+  return '/operator';
 }
 
 export function extractAuthErrorMessage(err, username = '') {
@@ -109,13 +130,14 @@ export function extractAuthErrorMessage(err, username = '') {
   return 'Serverga ulanishda xatolik yuz berdi';
 }
 
+const LOGIN_ENDPOINTS = ['/api/users/login/', '/api/token/'];
+
 export const authService = {
-  // Foydalanuvchi tizimga kirishi (JWT Token olish yoki Superadmin tasdiqlagan profil orqali kirish)
+  // Foydalanuvchi tizimga kirishi
   login: async (username, password) => {
     const cleanUsername = String(username || '').trim();
     const localUser = usersService.findLocalUserByUsername(cleanUsername);
 
-    // 1. Agar foydalanuvchi lokal reestrda pending yoki rejected bo'lsa, darhol aniq xatolik qaytaramiz
     if (localUser) {
       const localStatus =
         localUser.approval_status || (localUser.is_active === false ? 'pending' : 'approved');
@@ -135,13 +157,23 @@ export const authService = {
       }
     }
 
-    // 2. Backend /api/token/ orqali tekshiramiz
     let response = null;
-    try {
-      response = await api.post('/api/token/', { username: cleanUsername, password });
-    } catch (err) {
-      // Agar foydalanuvchi Superadmin tomonidan TASDIQLANGAN ('approved') bo'lsa,
-      // parolni tekshirib o'z roliga mos panelga kiritamiz
+    let lastErr = null;
+
+    for (const loginUrl of LOGIN_ENDPOINTS) {
+      try {
+        response = await api.post(loginUrl, { username: cleanUsername, password });
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (err.response?.status === 404 || err.response?.status === 405) {
+          continue;
+        }
+        break;
+      }
+    }
+
+    if (!response) {
       if (localUser && localUser.approval_status === 'approved') {
         if (localUser.password && localUser.password !== password) {
           const passErr = new Error("Parol noto'g'ri kiritildi!");
@@ -153,7 +185,8 @@ export const authService = {
           localStorage.getItem('backend_bridge_access_token') ||
           `approved_local_token_${localUser.id || Date.now()}`;
         const resolvedRole =
-          localUser.role || inferRoleFromUsername(cleanUsername) || 'affiliate';
+          normalizeRole(localUser.role, cleanUsername) ||
+          inferRoleFromUsername(cleanUsername);
 
         localStorage.setItem('access_token', bridgeAccess);
         localStorage.setItem('username', localUser.username || cleanUsername);
@@ -168,16 +201,15 @@ export const authService = {
         };
       }
 
-      const msg = extractAuthErrorMessage(err, cleanUsername);
+      const msg = extractAuthErrorMessage(lastErr, cleanUsername);
       const enhancedErr = new Error(msg);
-      enhancedErr.response = err.response;
+      enhancedErr.response = lastErr?.response;
       enhancedErr.customMessage = msg;
       throw enhancedErr;
     }
 
     const data = response.data || {};
 
-    // Agar backend token qaytarsa-yu, lekin approval_status pending yoki rejected bo'lsa
     const approvalStatus =
       localUser?.approval_status ||
       data.approval_status ||
@@ -197,14 +229,16 @@ export const authService = {
       throw rejectedErr;
     }
 
-    // Rolni aniqlash
     const jwtClaims = data.access ? decodeJwtPayload(data.access) : null;
-    let resolvedRole =
-      localUser?.role ||
+
+    // DIQQAT: role maydoni is_superuser dan USTUVOR bo'lishi shart!
+    let explicitRole =
       data.role ||
       data.user?.role ||
       jwtClaims?.role ||
-      (jwtClaims?.is_superuser ? 'admin' : null);
+      localUser?.role;
+
+    let resolvedRole = normalizeRole(explicitRole, cleanUsername);
 
     if (data.access) {
       localStorage.setItem('access_token', data.access);
@@ -217,23 +251,38 @@ export const authService = {
       localStorage.removeItem('is_approved_local_session');
     }
 
-    // Agar token ichida role bo'lmasa, /api/users/me/ dan tekshirib ko'ramiz
+    // Agar token javobida role bo'lmasa, /api/users/me/ yoki /api/users/ dan tekshirib olamiz
     if (!resolvedRole && data.access) {
-      for (const meUrl of ['/api/users/me/', '/api/users/profile/']) {
+      for (const meUrl of ['/api/users/me/', '/api/users/profile/', '/api/users/']) {
         try {
           const meRes = await api.get(meUrl);
-          if (meRes.data?.role) {
-            resolvedRole = meRes.data.role;
-            break;
+          if (meRes.data && !Array.isArray(meRes.data) && meRes.data.role) {
+            resolvedRole = normalizeRole(meRes.data.role, cleanUsername);
+            if (resolvedRole) break;
+          } else {
+            const list = Array.isArray(meRes.data)
+              ? meRes.data
+              : Array.isArray(meRes.data?.results)
+              ? meRes.data.results
+              : null;
+            if (list) {
+              const matched = list.find(
+                (u) => u.username?.toLowerCase() === cleanUsername.toLowerCase()
+              );
+              if (matched?.role) {
+                resolvedRole = normalizeRole(matched.role, cleanUsername);
+                if (resolvedRole) break;
+              }
+            }
           }
         } catch {
-          // ignore 404
+          // ignore 404/403
         }
       }
     }
 
     if (!resolvedRole) {
-      resolvedRole = inferRoleFromUsername(cleanUsername) || 'admin';
+      resolvedRole = inferRoleFromUsername(cleanUsername);
     }
 
     localStorage.setItem('user_role', resolvedRole);
@@ -245,12 +294,10 @@ export const authService = {
     };
   },
 
-  // Ro'yxatdan o'tish (foydalanuvchini tizimga kiritmasdan pending holatda adminga yuboradi)
   register: async (payload) => {
     return usersService.register(payload);
   },
 
-  // Tizimdan chiqish
   logout: () => {
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
@@ -259,7 +306,6 @@ export const authService = {
     localStorage.removeItem('is_approved_local_session');
   },
 
-  // Tokenni yangilash
   refreshToken: async () => {
     const refresh =
       localStorage.getItem('refresh_token') ||
@@ -273,18 +319,19 @@ export const authService = {
     return response.data;
   },
 
-  // Saqlangan foydalanuvchi
   getStoredUser: () => {
     const token = localStorage.getItem('access_token');
     const username = localStorage.getItem('username');
     if (!token || !username) {
       return null;
     }
-    const role =
+    const rawRole =
       localStorage.getItem('user_role') ||
-      usersService.findLocalUserByUsername(username)?.role ||
-      inferRoleFromUsername(username) ||
-      'admin';
+      usersService.findLocalUserByUsername(username)?.role;
+    const role = normalizeRole(rawRole, username) || inferRoleFromUsername(username);
+    if (role !== rawRole) {
+      localStorage.setItem('user_role', role);
+    }
     return { username, token, role };
   },
 };

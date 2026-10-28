@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { getRouteForRole, normalizeRole } from './services/authService';
 import Header from './components/common/Header';
 import VitrinaView from './components/vitrina/VitrinaView';
 import ProductDetailPage from './components/vitrina/ProductDetailPage';
@@ -27,7 +28,8 @@ function getActiveRoute() {
     host.startsWith('operator.') ||
     path.startsWith('/operator') ||
     path.startsWith('/courier') ||
-    hash.startsWith('#/operator')
+    hash.startsWith('#/operator') ||
+    hash.startsWith('#/courier')
   ) {
     return 'operator_panel';
   }
@@ -63,8 +65,14 @@ function getActiveRoute() {
 }
 
 function AppContent() {
+  const { isAuthenticated, user } = useAuth();
   const [currentRoute, setCurrentRoute] = useState(getActiveRoute);
   const [selectedProductId, setSelectedProductId] = useState(null);
+
+  const userRole = isAuthenticated
+    ? normalizeRole(user?.role, user?.username) || 'operator'
+    : null;
+  const isAdmin = userRole === 'admin';
 
   useEffect(() => {
     const handleLocationChange = () => {
@@ -78,6 +86,47 @@ function AppContent() {
       window.removeEventListener('hashchange', handleLocationChange);
     };
   }, []);
+
+  // ProtectedRoute (URL Guard): Foydalanuvchi o'z rolidan boshqa panel URL manziliga kirmoqchi bo'lsa, darhol o'z paneliga redirect qilinadi
+  useEffect(() => {
+    if (!isAuthenticated || !userRole || isAdmin) return;
+
+    const path = window.location.pathname.toLowerCase();
+    const ownPanelPath = getRouteForRole(userRole, user?.username);
+
+    // 1. Hech bir oddiy rol (/admin, /superadmin, /crm, /panel) ga kira olmaydi
+    if (currentRoute === 'first_admin') {
+      window.history.replaceState({}, '', ownPanelPath);
+      setCurrentRoute(getActiveRoute());
+      return;
+    }
+
+    // 2. Operator faqat /operator va / (Vitrina) ga kira oladi (/targetolog yoki /courier ga emas)
+    if (userRole === 'operator') {
+      if (currentRoute === 'second_admin' || path.startsWith('/courier')) {
+        window.history.replaceState({}, '', '/operator');
+        setCurrentRoute(getActiveRoute());
+      }
+      return;
+    }
+
+    // 3. Kuryer faqat /courier ga kira oladi (/targetolog, /superadmin, /operator ga emas)
+    if (userRole === 'courier') {
+      if (currentRoute === 'second_admin' || path.startsWith('/operator')) {
+        window.history.replaceState({}, '', '/courier');
+        setCurrentRoute(getActiveRoute());
+      }
+      return;
+    }
+
+    // 4. Reklamachi (affiliate) faqat /targetolog va / (Vitrina) ga kira oladi (/operator, /courier, /superadmin ga emas)
+    if (userRole === 'affiliate') {
+      if (currentRoute === 'operator_panel') {
+        window.history.replaceState({}, '', '/targetolog');
+        setCurrentRoute(getActiveRoute());
+      }
+    }
+  }, [isAuthenticated, userRole, isAdmin, currentRoute, user?.username]);
 
   const navigateTo = (path) => {
     window.history.pushState({}, '', path);
@@ -96,16 +145,60 @@ function AppContent() {
     );
   }
 
-  // 4-chi Panel: Operator va Kuryer ishchi paneli (/operator)
-  if (currentRoute === 'operator_panel') {
+  // ProtectedRoute Render Guard: Agar admin bo'lmasa va first_admin route bo'lsa, o'z panelini ko'rsatamiz
+  if (currentRoute === 'first_admin' && isAuthenticated && !isAdmin) {
+    if (userRole === 'affiliate') {
+      return (
+        <SecondAdminLayout
+          onGoToStore={() => {
+            setSelectedProductId(null);
+            navigateTo('/');
+          }}
+          onGoToAdmin={null}
+          onSelectProduct={(id) => {
+            setSelectedProductId(id);
+            navigateTo('/');
+          }}
+        />
+      );
+    }
     return (
       <OperatorCourierLayout
         onGoToStore={() => {
           setSelectedProductId(null);
           navigateTo('/');
         }}
-        onGoToAdmin={() => navigateTo('/superadmin')}
-        onGoToDashboard={() => navigateTo('/targetolog')}
+        onGoToAdmin={null}
+        onGoToDashboard={null}
+      />
+    );
+  }
+
+  // 4-chi Panel: Operator va Kuryer ishchi paneli (/operator yoki /courier)
+  if (currentRoute === 'operator_panel') {
+    if (isAuthenticated && userRole === 'affiliate') {
+      return (
+        <SecondAdminLayout
+          onGoToStore={() => {
+            setSelectedProductId(null);
+            navigateTo('/');
+          }}
+          onGoToAdmin={null}
+          onSelectProduct={(id) => {
+            setSelectedProductId(id);
+            navigateTo('/');
+          }}
+        />
+      );
+    }
+    return (
+      <OperatorCourierLayout
+        onGoToStore={() => {
+          setSelectedProductId(null);
+          navigateTo('/');
+        }}
+        onGoToAdmin={isAdmin ? () => navigateTo('/superadmin') : null}
+        onGoToDashboard={isAdmin ? () => navigateTo('/targetolog') : null}
       />
     );
   }
@@ -129,13 +222,25 @@ function AppContent() {
 
   // 2-chi Panel: Reklamachi/Targetolog kabineti (/targetolog)
   if (currentRoute === 'second_admin') {
+    if (isAuthenticated && (userRole === 'operator' || userRole === 'courier')) {
+      return (
+        <OperatorCourierLayout
+          onGoToStore={() => {
+            setSelectedProductId(null);
+            navigateTo('/');
+          }}
+          onGoToAdmin={null}
+          onGoToDashboard={null}
+        />
+      );
+    }
     return (
       <SecondAdminLayout
         onGoToStore={() => {
           setSelectedProductId(null);
           navigateTo('/');
         }}
-        onGoToAdmin={() => navigateTo('/superadmin')}
+        onGoToAdmin={isAdmin ? () => navigateTo('/superadmin') : null}
         onSelectProduct={(id) => {
           setSelectedProductId(id);
           navigateTo('/');
@@ -178,32 +283,49 @@ function AppContent() {
             </div>
             <span className="font-bold text-white text-sm">LiderMarket</span>
             <span className="text-slate-600">•</span>
-            <span className="text-slate-400">4 ta moduldan iborat CPA va E-Commerce tizimi</span>
+            <span className="text-slate-400">Onlayn Bozor va CPA Ekotizimi</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => navigateTo('/operator')}
-              className="hover:text-emerald-400 transition cursor-pointer"
-            >
-              Operator & Kuryer (/operator)
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('/targetolog')}
-              className="hover:text-emerald-400 transition cursor-pointer"
-            >
-              Reklamachi (/targetolog)
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('/superadmin')}
-              className="hover:text-emerald-400 transition cursor-pointer"
-            >
-              Superadmin (/superadmin)
-            </button>
-          </div>
+          {isAuthenticated && (
+            <div className="flex flex-wrap items-center gap-5 text-[11px]">
+              {(isAdmin || userRole === 'operator') && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/operator')}
+                  className="hover:text-emerald-400 transition cursor-pointer"
+                >
+                  Operator (/operator)
+                </button>
+              )}
+              {(isAdmin || userRole === 'courier') && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/courier')}
+                  className="hover:text-emerald-400 transition cursor-pointer"
+                >
+                  Kuryer (/courier)
+                </button>
+              )}
+              {(isAdmin || userRole === 'affiliate') && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/targetolog')}
+                  className="hover:text-emerald-400 transition cursor-pointer"
+                >
+                  Reklamachi (/targetolog)
+                </button>
+              )}
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/superadmin')}
+                  className="hover:text-emerald-400 transition cursor-pointer"
+                >
+                  Superadmin (/superadmin)
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </footer>
     </div>

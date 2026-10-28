@@ -10,6 +10,7 @@ const DEFAULT_SEED_USERS = [
     last_name: 'Karimov',
     phone_number: '+998901234567',
     role: 'affiliate',
+    region: 'Toshkent',
     approval_status: 'pending',
     is_active: false,
     created_at: '2026-10-26T09:15:00Z',
@@ -21,6 +22,7 @@ const DEFAULT_SEED_USERS = [
     last_name: 'Tosheva',
     phone_number: '+998935554433',
     role: 'operator',
+    region: 'Samarqand',
     approval_status: 'pending',
     is_active: false,
     created_at: '2026-10-26T10:30:00Z',
@@ -32,6 +34,7 @@ const DEFAULT_SEED_USERS = [
     last_name: 'Aliyev',
     phone_number: '+998977778899',
     role: 'courier',
+    region: "Farg'ona",
     approval_status: 'pending',
     is_active: false,
     created_at: '2026-10-26T11:45:00Z',
@@ -64,18 +67,17 @@ const REGISTER_ENDPOINTS = [
   '/api/users/register/',
   '/api/register/',
   '/api/auth/register/',
-  '/api/users/users/',
   '/api/users/',
 ];
 
 const USERS_LIST_ENDPOINTS = [
-  '/api/users/users/',
   '/api/users/',
+  '/api/users/users/',
   '/api/users/list/',
 ];
 
 export const usersService = {
-  // Ro'yxatdan o'tish (Register) — token saqlamaydi, foydalanuvchini pending holatda qoldiradi
+  // Ro'yxatdan o'tish: POST /api/users/register/
   register: async (payload) => {
     const cleanRole = payload.role || 'affiliate';
     const requestBody = {
@@ -87,6 +89,7 @@ export const usersService = {
       phone: payload.phone_number?.trim() || '',
       first_name: payload.first_name?.trim() || '',
       last_name: payload.last_name?.trim() || '',
+      region: payload.region?.trim() || '',
     };
 
     let backendResponse = null;
@@ -105,7 +108,6 @@ export const usersService = {
       }
     }
 
-    // Lokal reestrga ham pending holatda yozib qo'yamiz (parol bilan birga, admin tasdiqlaganda login qila olishi uchun)
     const registry = getLocalRegistry();
     const existingIdx = registry.findIndex(
       (u) => u.username?.toLowerCase() === requestBody.username?.toLowerCase()
@@ -119,6 +121,7 @@ export const usersService = {
       last_name: requestBody.last_name,
       phone_number: requestBody.phone_number,
       role: cleanRole,
+      region: requestBody.region,
       approval_status: backendResponse?.approval_status || 'pending',
       is_active: backendResponse?.is_active ?? false,
       created_at: backendResponse?.created_at || new Date().toISOString(),
@@ -140,13 +143,20 @@ export const usersService = {
     );
   },
 
-  // Barcha yoki filtrlangan foydalanuvchilar ro'yxatini olish
+  // Foydalanuvchilar ro'yxati: GET /api/users/?approval_status=pending
   getUsers: async (params = {}) => {
+    const cleanParams = {};
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'all') {
+        cleanParams[k] = v;
+      }
+    });
+
     let backendUsers = null;
 
     for (const endpoint of USERS_LIST_ENDPOINTS) {
       try {
-        const res = await api.get(endpoint, { params });
+        const res = await api.get(endpoint, { params: cleanParams });
         const list = Array.isArray(res.data)
           ? res.data
           : Array.isArray(res.data?.results)
@@ -171,69 +181,70 @@ export const usersService = {
       }
     });
 
-    // Backend va lokal ro'yxatni birlashtiramiz (agar lokalda admin tasdiqlagan bo'lsa, o'sha holatni saqlab qolamiz)
-    const mergedMap = new Map();
+    // Agar backenddan ro'yxat kelsa, ustuvor ravishda backend ro'yxatini qaytaramiz
     if (Array.isArray(backendUsers)) {
-      backendUsers.forEach((u) => {
+      let result = backendUsers.map((u) => {
         const key = (u.username || String(u.id)).toLowerCase();
         const localMatch = localByUsername.get(key);
         const resolvedStatus =
-          localMatch?.approval_status ||
           u.approval_status ||
-          (u.status === 'pending' || u.status === 'rejected' || u.status === 'approved'
-            ? u.status
-            : u.is_active === false
-            ? 'pending'
-            : 'approved');
+          localMatch?.approval_status ||
+          (u.is_active === false ? 'pending' : 'approved');
 
-        mergedMap.set(key, {
+        return {
           ...localMatch,
           ...u,
           approval_status: resolvedStatus,
-          is_active: resolvedStatus === 'approved' ? true : u.is_active,
-        });
+        };
       });
+
+      if (cleanParams.role) {
+        result = result.filter((u) => {
+          if (cleanParams.role === 'operator') {
+            return u.role === 'operator' || u.role === 'oprator';
+          }
+          return u.role === cleanParams.role;
+        });
+      }
+
+      if (cleanParams.approval_status) {
+        result = result.filter((u) => u.approval_status === cleanParams.approval_status);
+      }
+
+      return result;
     }
 
-    localUsers.forEach((u) => {
-      const key = (u.username || String(u.id)).toLowerCase();
-      if (!mergedMap.has(key)) {
-        mergedMap.set(key, u);
-      }
-    });
+    // Fallback (agar backend /api/users/ 404 qaytarsa)
+    let result = [...localUsers];
 
-    let result = Array.from(mergedMap.values());
-
-    if (params.role && params.role !== 'all') {
+    if (cleanParams.role) {
       result = result.filter((u) => {
-        if (params.role === 'operator') {
+        if (cleanParams.role === 'operator') {
           return u.role === 'operator' || u.role === 'oprator';
         }
-        return u.role === params.role;
+        return u.role === cleanParams.role;
       });
     }
 
-    if (params.approval_status && params.approval_status !== 'all') {
+    if (cleanParams.approval_status) {
       result = result.filter((u) => {
         const status =
           u.approval_status || (u.is_active === false ? 'pending' : 'approved');
-        return status === params.approval_status;
+        return status === cleanParams.approval_status;
       });
     }
 
     return result;
   },
 
-  // Foydalanuvchini tasdiqlash (Approve)
+  // Foydalanuvchini tasdiqlash: POST /api/users/<id>/approve/
   approveUser: async (user) => {
     const id = typeof user === 'object' ? user.id || user.pk : user;
     const targetUsername = typeof user === 'object' ? user.username?.toLowerCase() : null;
 
     const approveCandidates = [
-      { method: 'post', url: `/api/users/users/${id}/approve/`, data: { approval_status: 'approved', is_active: true } },
       { method: 'post', url: `/api/users/${id}/approve/`, data: { approval_status: 'approved', is_active: true } },
-      { method: 'patch', url: `/api/users/users/${id}/approve/`, data: { approval_status: 'approved', is_active: true } },
-      { method: 'patch', url: `/api/users/users/${id}/`, data: { approval_status: 'approved', status: 'approved', is_active: true } },
+      { method: 'post', url: `/api/users/users/${id}/approve/`, data: { approval_status: 'approved', is_active: true } },
       { method: 'patch', url: `/api/users/${id}/`, data: { approval_status: 'approved', status: 'approved', is_active: true } },
     ];
 
@@ -253,7 +264,6 @@ export const usersService = {
       }
     }
 
-    // Lokal reestrda ham yangilaymiz (yoki mavjud bo'lmasa qo'shamiz)
     const registry = getLocalRegistry();
     let found = false;
     const updated = registry.map((u) => {
@@ -280,16 +290,14 @@ export const usersService = {
     return backendData || { id, approval_status: 'approved', is_active: true };
   },
 
-  // Foydalanuvchini rad etish (Reject)
+  // Foydalanuvchini rad etish: POST /api/users/<id>/reject/
   rejectUser: async (user) => {
     const id = typeof user === 'object' ? user.id || user.pk : user;
     const targetUsername = typeof user === 'object' ? user.username?.toLowerCase() : null;
 
     const rejectCandidates = [
-      { method: 'post', url: `/api/users/users/${id}/reject/`, data: { approval_status: 'rejected', is_active: false } },
       { method: 'post', url: `/api/users/${id}/reject/`, data: { approval_status: 'rejected', is_active: false } },
-      { method: 'patch', url: `/api/users/users/${id}/reject/`, data: { approval_status: 'rejected', is_active: false } },
-      { method: 'patch', url: `/api/users/users/${id}/`, data: { approval_status: 'rejected', status: 'rejected', is_active: false } },
+      { method: 'post', url: `/api/users/users/${id}/reject/`, data: { approval_status: 'rejected', is_active: false } },
       { method: 'patch', url: `/api/users/${id}/`, data: { approval_status: 'rejected', status: 'rejected', is_active: false } },
     ];
 
@@ -309,7 +317,6 @@ export const usersService = {
       }
     }
 
-    // Lokal reestrda ham yangilaymiz
     const registry = getLocalRegistry();
     let found = false;
     const updated = registry.map((u) => {
@@ -333,10 +340,9 @@ export const usersService = {
     }
     saveLocalRegistry(updated);
 
-    return backendData || { id, approval_status: 'rejected', is_active: true };
+    return backendData || { id, approval_status: 'rejected', is_active: false };
   },
 
-  // Foydalanuvchini username orqali lokal reestrdan topish
   findLocalUserByUsername: (username) => {
     if (!username) return null;
     const registry = getLocalRegistry();

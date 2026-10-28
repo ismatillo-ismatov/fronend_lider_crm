@@ -15,6 +15,7 @@ import {
   Loader2,
   CheckCircle2,
   XCircle,
+  MapPin,
 } from 'lucide-react';
 
 const ROLE_META = {
@@ -47,17 +48,17 @@ const ROLE_META = {
 
 const APPROVAL_META = {
   pending: {
-    label: 'Tasdiqlash kutilmoqda',
+    label: 'pending (Kutmoqda)',
     cls: 'bg-amber-50 text-amber-700 border-amber-200',
     icon: Clock,
   },
   approved: {
-    label: 'Tasdiqlangan (Faol)',
+    label: 'approved (Tasdiqlangan)',
     cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     icon: CheckCircle2,
   },
   rejected: {
-    label: 'Rad etilgan',
+    label: 'rejected (Rad etilgan)',
     cls: 'bg-red-50 text-red-700 border-red-200',
     icon: XCircle,
   },
@@ -66,7 +67,7 @@ const APPROVAL_META = {
 export default function UsersApprovalAdminSection({
   defaultRole = 'all',
   title = 'Foydalanuvchilar va Tasdiqlash Markazi',
-  subtitle = "Yangi ro'yxatdan o'tgan Targetolog, Operator va Kuryerlarni tasdiqlash yoki rad etish",
+  subtitle = "GET /api/users/?approval_status=pending orqali kutayotgan foydalanuvchilarni tasdiqlash yoki rad etish",
 }) {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -80,11 +81,12 @@ export default function UsersApprovalAdminSection({
     setRoleFilter(defaultRole);
   }, [defaultRole]);
 
-  const fetchUsers = async () => {
+  const fetchUsers = async (customStatus = approvalTab, customRole = roleFilter) => {
     setLoading(true);
     try {
       const data = await usersService.getUsers({
-        role: roleFilter !== 'all' ? roleFilter : undefined,
+        approval_status: customStatus !== 'all' ? customStatus : undefined,
+        role: customRole !== 'all' ? customRole : undefined,
       });
       setUsers(Array.isArray(data) ? data : []);
     } catch (err) {
@@ -95,8 +97,8 @@ export default function UsersApprovalAdminSection({
   };
 
   useEffect(() => {
-    fetchUsers();
-  }, [roleFilter]);
+    fetchUsers(approvalTab, roleFilter);
+  }, [approvalTab, roleFilter]);
 
   const handleApprove = async (u) => {
     const uid = u.id || u.pk || u.username;
@@ -106,9 +108,9 @@ export default function UsersApprovalAdminSection({
       await usersService.approveUser(u);
       setActionBanner({
         type: 'success',
-        text: `${u.username} muvaffaqiyatli tasdiqlandi! Endi foydalanuvchi o'z paneliga login qilishi mumkin.`,
+        text: `${u.username} (#${u.id}) muvaffaqiyatli tasdiqlandi (POST /api/users/${u.id}/approve/)!`,
       });
-      await fetchUsers();
+      await fetchUsers(approvalTab, roleFilter);
     } catch (err) {
       console.error(err);
       setActionBanner({
@@ -128,9 +130,9 @@ export default function UsersApprovalAdminSection({
       await usersService.rejectUser(u);
       setActionBanner({
         type: 'error',
-        text: `${u.username} so'rovi rad etildi.`,
+        text: `${u.username} (#${u.id}) so'rovi rad etildi (POST /api/users/${u.id}/reject/).`,
       });
-      await fetchUsers();
+      await fetchUsers(approvalTab, roleFilter);
     } catch (err) {
       console.error(err);
       setActionBanner({
@@ -154,21 +156,16 @@ export default function UsersApprovalAdminSection({
     return 'approved';
   };
 
-  const pendingCount = users.filter((u) => getEffectiveStatus(u) === 'pending').length;
-  const approvedCount = users.filter((u) => getEffectiveStatus(u) === 'approved').length;
-  const rejectedCount = users.filter((u) => getEffectiveStatus(u) === 'rejected').length;
-
   const filteredUsers = users.filter((u) => {
-    const st = getEffectiveStatus(u);
-    const matchesTab = approvalTab === 'all' ? true : st === approvalTab;
     const q = searchQuery.toLowerCase();
-    const matchesSearch =
+    return (
       !q ||
       (u.username && u.username.toLowerCase().includes(q)) ||
       (u.first_name && u.first_name.toLowerCase().includes(q)) ||
       (u.last_name && u.last_name.toLowerCase().includes(q)) ||
-      (u.phone_number && u.phone_number.toLowerCase().includes(q));
-    return matchesTab && matchesSearch;
+      (u.phone_number && u.phone_number.toLowerCase().includes(q)) ||
+      (u.region && u.region.toLowerCase().includes(q))
+    );
   });
 
   return (
@@ -180,14 +177,7 @@ export default function UsersApprovalAdminSection({
             <Users className="w-6 h-6" />
           </div>
           <div>
-            <div className="flex items-center space-x-2">
-              <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
-              {pendingCount > 0 && (
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[11px] font-black">
-                  {pendingCount} ta kutmoqda
-                </span>
-              )}
-            </div>
+            <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
             <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
           </div>
         </div>
@@ -199,7 +189,7 @@ export default function UsersApprovalAdminSection({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Login, ism yoki telefon..."
+              placeholder="Login, ism, telefon, hudud..."
               className="pl-9 pr-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-hidden focus:border-emerald-500"
             />
           </div>
@@ -210,14 +200,14 @@ export default function UsersApprovalAdminSection({
             className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-hidden focus:border-emerald-500 cursor-pointer"
           >
             <option value="all">Barcha rollar</option>
-            <option value="affiliate">Targetolog / Reklamachi</option>
-            <option value="operator">Operatorlar</option>
-            <option value="courier">Kuryerlar</option>
+            <option value="affiliate">Targetolog / Reklamachi (affiliate)</option>
+            <option value="operator">Operator (operator)</option>
+            <option value="courier">Kuryer (courier)</option>
           </select>
 
           <button
             type="button"
-            onClick={fetchUsers}
+            onClick={() => fetchUsers(approvalTab, roleFilter)}
             className="p-2.5 bg-slate-900 hover:bg-emerald-600 text-white rounded-xl transition cursor-pointer"
             title="Yangilash"
           >
@@ -231,27 +221,19 @@ export default function UsersApprovalAdminSection({
         {[
           {
             id: 'pending',
-            label: 'Tasdiqlashni kutayotganlar (Pending)',
-            count: pendingCount,
-            badgeCls: 'bg-amber-500 text-slate-950',
+            label: 'Tasdiqlashni kutayotganlar (pending)',
           },
           {
             id: 'approved',
-            label: 'Tasdiqlanganlar (Faol)',
-            count: approvedCount,
-            badgeCls: 'bg-emerald-500 text-white',
+            label: 'Tasdiqlanganlar (approved)',
           },
           {
             id: 'rejected',
-            label: 'Rad etilganlar',
-            count: rejectedCount,
-            badgeCls: 'bg-red-500 text-white',
+            label: 'Rad etilganlar (rejected)',
           },
           {
             id: 'all',
             label: 'Barchasi',
-            count: users.length,
-            badgeCls: 'bg-slate-700 text-white',
           },
         ].map((tab) => {
           const active = approvalTab === tab.id;
@@ -267,13 +249,6 @@ export default function UsersApprovalAdminSection({
               }`}
             >
               <span>{tab.label}</span>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                  active ? tab.badgeCls : 'bg-slate-200 text-slate-700'
-                }`}
-              >
-                {tab.count}
-              </span>
             </button>
           );
         })}
@@ -289,7 +264,7 @@ export default function UsersApprovalAdminSection({
         >
           <div className="flex items-center space-x-2">
             {actionBanner.type === 'success' ? (
-              < UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
             ) : (
               <UserX className="w-4 h-4 text-red-600 shrink-0" />
             )}
@@ -305,13 +280,13 @@ export default function UsersApprovalAdminSection({
         </div>
       )}
 
-      {/* Users Table */}
+      {/* Users Table with all UserSerializer fields: id, username, first_name, last_name, phone_number, role, region, approval_status */}
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs overflow-hidden">
         {loading ? (
           <div className="py-16 flex flex-col items-center justify-center space-y-2">
             <Loader2 className="w-8 h-8 text-emerald-600 animate-spin" />
             <p className="text-xs font-semibold text-slate-500">
-              Foydalanuvchilar ro'yxati yuklanmoqda...
+              Foydalanuvchilar yuklanmoqda...
             </p>
           </div>
         ) : filteredUsers.length === 0 ? (
@@ -329,45 +304,35 @@ export default function UsersApprovalAdminSection({
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-950 text-slate-400 uppercase font-bold text-[11px] tracking-wider">
                 <tr>
-                  <th className="px-5 py-4"># ID</th>
-                  <th className="px-5 py-4">Foydalanuvchi (Login / Ism)</th>
-                  <th className="px-5 py-4">Rol</th>
-                  <th className="px-5 py-4">Telefon</th>
-                  <th className="px-5 py-4">Holati</th>
-                  <th className="px-5 py-4">Ro'yxatdan o'tgan sana</th>
-                  <th className="px-5 py-4 text-right">Tasdiqlash / Amallar</th>
+                  <th className="px-5 py-4">ID</th>
+                  <th className="px-5 py-4">Username</th>
+                  <th className="px-5 py-4">Ism va Familiya</th>
+                  <th className="px-5 py-4">Telefon (phone_number)</th>
+                  <th className="px-5 py-4">Rol (role)</th>
+                  <th className="px-5 py-4">Hudud (region)</th>
+                  <th className="px-5 py-4">Holati (approval_status)</th>
+                  <th className="px-5 py-4 text-right">Amallar</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredUsers.map((u) => {
                   const uid = u.id || u.pk || u.username;
-                  const roleInfo = ROLE_META[u.role] || ROLE_META.affiliate;
+                  const roleInfo = ROLE_META[u.role] || ROLE_META.operator;
                   const RoleIcon = roleInfo.icon;
                   const effStatus = getEffectiveStatus(u);
                   const stInfo = APPROVAL_META[effStatus] || APPROVAL_META.pending;
                   const StIcon = stInfo.icon;
                   const isBusy = processingId === uid;
+                  const fullName = [u.first_name, u.last_name].filter(Boolean).join(' ');
 
                   return (
                     <tr key={uid} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="px-5 py-4 font-extrabold text-slate-900">#{uid}</td>
-                      <td className="px-5 py-4">
-                        <div className="font-extrabold text-slate-900 text-sm">
-                          {u.username}
-                        </div>
-                        {(u.first_name || u.last_name) && (
-                          <div className="text-[11px] text-slate-500 font-medium">
-                            {[u.first_name, u.last_name].filter(Boolean).join(' ')}
-                          </div>
-                        )}
+                      <td className="px-5 py-4 font-extrabold text-slate-900">#{u.id || uid}</td>
+                      <td className="px-5 py-4 font-extrabold text-slate-900 text-sm">
+                        {u.username}
                       </td>
-                      <td className="px-5 py-4">
-                        <span
-                          className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${roleInfo.badge}`}
-                        >
-                          <RoleIcon className="w-3.5 h-3.5" />
-                          <span>{roleInfo.label}</span>
-                        </span>
+                      <td className="px-5 py-4 text-slate-700 font-semibold">
+                        {fullName || '—'}
                       </td>
                       <td className="px-5 py-4">
                         {u.phone_number || u.phone ? (
@@ -384,16 +349,29 @@ export default function UsersApprovalAdminSection({
                       </td>
                       <td className="px-5 py-4">
                         <span
+                          className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${roleInfo.badge}`}
+                        >
+                          <RoleIcon className="w-3.5 h-3.5" />
+                          <span>{u.role || roleInfo.label}</span>
+                        </span>
+                      </td>
+                      <td className="px-5 py-4">
+                        {u.region ? (
+                          <span className="inline-flex items-center space-x-1 text-slate-700 font-semibold">
+                            <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                            <span>{u.region}</span>
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="px-5 py-4">
+                        <span
                           className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${stInfo.cls}`}
                         >
                           <StIcon className="w-3.5 h-3.5" />
-                          <span>{stInfo.label}</span>
+                          <span>{u.approval_status || effStatus}</span>
                         </span>
-                      </td>
-                      <td className="px-5 py-4 text-slate-500 font-medium">
-                        {u.created_at || u.date_joined
-                          ? new Date(u.created_at || u.date_joined).toLocaleString()
-                          : '—'}
                       </td>
                       <td className="px-5 py-4 text-right">
                         <div className="inline-flex items-center space-x-2">

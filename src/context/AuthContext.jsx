@@ -29,13 +29,13 @@ export const AuthProvider = ({ children }) => {
     const loggedInUser = {
       username: data.username || username,
       token: data.access,
-      role: data.role || 'admin',
+      role: data.role || 'operator',
     };
     setUser(loggedInUser);
     setIsLoginModalOpen(false);
 
     if (redirectByRole && typeof window !== 'undefined') {
-      const targetRoute = getRouteForRole(loggedInUser.role);
+      const targetRoute = getRouteForRole(loggedInUser.role, loggedInUser.username);
       window.history.pushState({}, '', targetRoute);
       window.dispatchEvent(new PopStateEvent('popstate'));
     }

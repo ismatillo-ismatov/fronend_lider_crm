@@ -1,6 +1,7 @@
 import React from 'react';
 import { Menu, Search, User, LogOut, Store, LayoutGrid } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { normalizeRole } from '../../services/authService';
 
 export default function LiderShopHeader({
   onToggleSidebar,
@@ -9,6 +10,8 @@ export default function LiderShopHeader({
   onGoToAdmin,
 }) {
   const { user, logout } = useAuth();
+  const userRole = normalizeRole(user?.role, user?.username);
+  const isAdmin = userRole === 'admin';
 
   return (
     <header className="sticky top-0 z-30 bg-slate-950/85 backdrop-blur-xl text-white border-b border-slate-800/80 px-4 sm:px-6 py-4">
@@ -45,14 +48,14 @@ export default function LiderShopHeader({
             <Search className="w-3.5 h-3.5 text-slate-500 absolute right-3 top-2.5 pointer-events-none" />
           </div>
 
-          {onGoToAdmin && (
+          {isAdmin && onGoToAdmin && (
             <button
               type="button"
               onClick={onGoToAdmin}
               className="hidden sm:inline-flex items-center space-x-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-bold rounded-xl border border-slate-800 transition cursor-pointer"
             >
               <LayoutGrid className="w-3.5 h-3.5 text-amber-400" />
-              <span>CRM Panel</span>
+              <span>Superadmin</span>
             </button>
           )}
 
@@ -62,7 +65,7 @@ export default function LiderShopHeader({
             className="hidden sm:inline-flex items-center space-x-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-md shadow-emerald-600/20"
           >
             <Store className="w-3.5 h-3.5" />
-            <span>Do'kon</span>
+            <span>Vitrina</span>
           </button>
 
           <div className="flex items-center space-x-2 pl-1">

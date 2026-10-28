@@ -42,7 +42,9 @@ export default function LoginModal() {
   // Register states
   const [regUsername, setRegUsername] = useState('');
   const [regFirstName, setRegFirstName] = useState('');
+  const [regLastName, setRegLastName] = useState('');
   const [regPhone, setRegPhone] = useState('+998');
+  const [regRegion, setRegRegion] = useState('Toshkent');
   const [regPassword, setRegPassword] = useState('');
   const [regRole, setRegRole] = useState('affiliate');
 
@@ -87,7 +89,9 @@ export default function LoginModal() {
       await register({
         username: regUsername.trim(),
         first_name: regFirstName.trim(),
+        last_name: regLastName.trim(),
         phone_number: regPhone.trim(),
+        region: regRegion.trim(),
         password: regPassword,
         role: regRole,
       });
@@ -99,6 +103,7 @@ export default function LoginModal() {
       setPassword('');
       setRegUsername('');
       setRegFirstName('');
+      setRegLastName('');
       setRegPassword('');
       setAuthModalTab('login');
     } catch (err) {
@@ -320,12 +325,35 @@ export default function LoginModal() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">Ism va Familiya</label>
+                  <label className="text-xs font-bold text-slate-700">Hudud (Region)</label>
+                  <input
+                    type="text"
+                    value={regRegion}
+                    onChange={(e) => setRegRegion(e.target.value)}
+                    placeholder="Masalan: Toshkent"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-hidden focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700">Ism</label>
                   <input
                     type="text"
                     value={regFirstName}
                     onChange={(e) => setRegFirstName(e.target.value)}
-                    placeholder="Ism Familiya"
+                    placeholder="Ism"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-hidden focus:border-emerald-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700">Familiya</label>
+                  <input
+                    type="text"
+                    value={regLastName}
+                    onChange={(e) => setRegLastName(e.target.value)}
+                    placeholder="Familiya"
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-hidden focus:border-emerald-500"
                   />
                 </div>
