@@ -1,22 +1,10 @@
-import api from './api';
-import { usersService } from './usersService';
-
-function decodeJwtPayload(token) {
-  try {
-    const parts = token.split('.');
-    if (parts.length < 2) return null;
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    );
-    return JSON.parse(jsonPayload);
-  } catch {
-    return null;
-  }
-}
+import api, { ensureFreshAccessToken, publicApi } from './api.js';
+import { usersService } from './usersService.js';
+import {
+  clearAllAuthStorage,
+  decodeJwtPayload,
+  saveSessionCredentials,
+} from '../utils/authStorage.js';
 
 export function normalizeRole(role, username = '', isSuperuser = false) {
   const uname = String(username || '').trim().toLowerCase();
@@ -48,7 +36,8 @@ function isExplicitAdminUsername(username) {
     lower === 'ismatov' ||
     lower === 'ismatillo' ||
     lower.startsWith('admin') ||
-    lower.startsWith('super')
+    lower.startsWith('super') ||
+    lower.startsWith('ismat')
   );
 }
 
@@ -234,7 +223,7 @@ export const authService = {
 
     for (const loginUrl of LOGIN_ENDPOINTS) {
       try {
-        response = await api.post(loginUrl, { username: cleanUsername, password });
+        response = await publicApi.post(loginUrl, { username: cleanUsername, password });
         break;
       } catch (err) {
         lastErr = err;
@@ -338,6 +327,7 @@ export const authService = {
     }
     localStorage.setItem('username', cleanUsername);
     localStorage.removeItem('is_approved_local_session');
+    saveSessionCredentials(cleanUsername, password);
 
     // Agar backendda /api/users/me/ mavjud bo'lsa va token javobida role bo'lmasa
     if (!explicitRole && !isSuperuserFlag && accessToken) {
@@ -378,26 +368,12 @@ export const authService = {
   },
 
   logout: () => {
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
-    localStorage.removeItem('backend_bridge_access_token');
-    localStorage.removeItem('backend_bridge_refresh_token');
-    localStorage.removeItem('username');
-    localStorage.removeItem('user_role');
-    localStorage.removeItem('is_approved_local_session');
+    clearAllAuthStorage();
   },
 
   refreshToken: async () => {
-    const refresh =
-      localStorage.getItem('refresh_token') ||
-      localStorage.getItem('backend_bridge_refresh_token');
-    if (!refresh) throw new Error('Refresh token topilmadi');
-    const response = await api.post('/api/resresh/', { refresh });
-    if (response.data?.access) {
-      localStorage.setItem('access_token', response.data.access);
-      localStorage.setItem('backend_bridge_access_token', response.data.access);
-    }
-    return response.data;
+    const access = await ensureFreshAccessToken();
+    return { access };
   },
 
   getStoredUser: () => {
@@ -418,28 +394,32 @@ export const authService = {
     const localUser = usersService.findLocalUserByUsername(username);
     const jwtClaims = !isLocalSession ? decodeJwtPayload(token) : null;
     const storedRole = localStorage.getItem('user_role');
+    const normalizedStoredRole = normalizeRole(storedRole, username);
+    const nonAdminKeyword = detectNonAdminKeywordRole(username);
+    const localNormalized = localUser?.role ? normalizeRole(localUser.role, username) : null;
 
-    const resolvedFromAccount = resolveAccountRole({
-      explicitRole: jwtClaims?.role || null,
-      username,
-      jwtClaims,
-      isSuperuserFlag: Boolean(jwtClaims?.is_superuser || jwtClaims?.is_staff),
-      isLocalSession,
-      localUser,
-    });
-
-    // Agar hisob aniq Superadmin bo'lsa (user_id === 1 yoki admin username) -> 'admin'
-    // Agar lokal foydalanuvchi yoki keyword bo'lsa -> o'z roli
-    // Aks holda saqlangan rolni normallashtirib olamiz
-    let role = resolvedFromAccount;
-    if (
-      role === 'operator' &&
-      storedRole &&
-      storedRole !== 'admin' &&
-      !localUser &&
-      !detectNonAdminKeywordRole(username)
-    ) {
-      role = normalizeRole(storedRole, username) || 'operator';
+    let role;
+    if (nonAdminKeyword) {
+      role = nonAdminKeyword;
+    } else if (localNormalized && localNormalized !== 'admin') {
+      role = localNormalized;
+    } else if (isLocalSession) {
+      role =
+        normalizedStoredRole && normalizedStoredRole !== 'admin'
+          ? normalizedStoredRole
+          : 'operator';
+    } else if (normalizedStoredRole) {
+      // Haqiqiy backend sessiyasida saqlangan rolni refreshda ASLO o'zgartirib/tushirib yubormaymiz
+      role = normalizedStoredRole;
+    } else {
+      role = resolveAccountRole({
+        explicitRole: jwtClaims?.role || null,
+        username,
+        jwtClaims,
+        isSuperuserFlag: Boolean(jwtClaims?.is_superuser || jwtClaims?.is_staff),
+        isLocalSession,
+        localUser,
+      });
     }
 
     if (role !== storedRole) {

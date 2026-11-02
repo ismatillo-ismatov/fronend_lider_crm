@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { authService, getRouteForRole } from '../services/authService';
+import { ensureFreshAccessToken } from '../services/api';
+import { isJwtExpired } from '../utils/authStorage';
 
 const AuthContext = createContext(null);
 
@@ -20,9 +22,69 @@ export const AuthProvider = ({ children }) => {
       setUser(null);
     };
 
+    const handleTokenRefreshed = (e) => {
+      const newToken = e?.detail?.access || localStorage.getItem('access_token');
+      if (!newToken) return;
+      setUser((prev) => (prev ? { ...prev, token: newToken } : authService.getStoredUser()));
+    };
+
+    const handleStorageSync = (e) => {
+      if (
+        !e.key ||
+        e.key === 'access_token' ||
+        e.key === 'username' ||
+        e.key === 'user_role'
+      ) {
+        const synced = authService.getStoredUser();
+        setUser(synced);
+      }
+    };
+
     window.addEventListener('auth:unauthorized', handleUnauthorized);
-    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
+    window.addEventListener('auth:token-refreshed', handleTokenRefreshed);
+    window.addEventListener('storage', handleStorageSync);
+    return () => {
+      window.removeEventListener('auth:unauthorized', handleUnauthorized);
+      window.removeEventListener('auth:token-refreshed', handleTokenRefreshed);
+      window.removeEventListener('storage', handleStorageSync);
+    };
   }, []);
+
+  // Aktiv sessiyani fonda avtomatik yangilab turish (refresh bosilganda token eskirib qolmasligi uchun)
+  useEffect(() => {
+    if (!user?.username) return undefined;
+
+    const keepSessionAlive = () => {
+      const isLocal = localStorage.getItem('is_approved_local_session') === 'true';
+      if (isLocal) return;
+      const currentToken = localStorage.getItem('access_token');
+      if (
+        currentToken &&
+        !currentToken.startsWith('approved_local_token_') &&
+        !currentToken.startsWith('session_') &&
+        isJwtExpired(currentToken, 30)
+      ) {
+        ensureFreshAccessToken().catch(() => {});
+      }
+    };
+
+    keepSessionAlive();
+    const intervalId = window.setInterval(keepSessionAlive, 45_000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        keepSessionAlive();
+      }
+    };
+
+    window.addEventListener('focus', keepSessionAlive);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', keepSessionAlive);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [user?.username]);
 
   const login = async (username, password, { redirectByRole = true } = {}) => {
     const data = await authService.login(username, password);

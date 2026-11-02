@@ -1,4 +1,8 @@
 import axios from 'axios';
+import {
+  getSessionCredentials,
+  isJwtExpired,
+} from '../utils/authStorage.js';
 
 // 1. Ochiq API'lar uchun instansiya (Vitrina: Mahsulotlar va Kategoriyalar)
 export const publicApi = axios.create({
@@ -16,116 +20,242 @@ const api = axios.create({
   },
 });
 
-// So'rov yuborilganda JWT tokenni qo'shish
-api.interceptors.request.use(
-  (config) => {
-    let token = localStorage.getItem('access_token');
-    const bridgeToken = localStorage.getItem('backend_bridge_access_token');
+function setAuthHeader(config, token) {
+  if (!config || !token) return;
+  if (config.headers && typeof config.headers.set === 'function') {
+    config.headers.set('Authorization', `Bearer ${token}`);
+  } else {
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+}
 
-    // Agar lokal tasdiqlangan sessiya bo'lsa va haqiqiy backend bridge tokeni mavjud bo'lsa,
-    // backend API so'rovlariga haqiqiy JWT tokenni biriktiramiz
-    if ((!token || token.startsWith('approved_local_token_')) && bridgeToken) {
-      token = bridgeToken;
-    }
+function getSentBearerToken(config) {
+  const raw =
+    config?.headers?.get?.('Authorization') ||
+    config?.headers?.Authorization ||
+    config?.headers?.authorization ||
+    '';
+  if (typeof raw === 'string' && raw.startsWith('Bearer ')) {
+    return raw.slice(7).trim();
+  }
+  return '';
+}
 
-    if (token && !token.startsWith('approved_local_token_')) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+function isAuthBypassUrl(url = '') {
+  return (
+    url.includes('/api/token/') ||
+    url.includes('/api/resresh/') ||
+    url.includes('/api/users/login/') ||
+    url.includes('/api/users/register/') ||
+    url.includes('/api/register/') ||
+    url.includes('/api/auth/register/')
+  );
+}
 
 let refreshPromise = null;
 
-async function performTokenRefresh(refresh) {
-  const endpoints = ['/api/resresh/', '/api/token/refresh/'];
+async function performTokenRefresh() {
+  const isLocal = localStorage.getItem('is_approved_local_session') === 'true';
+  const refresh =
+    localStorage.getItem('refresh_token') ||
+    localStorage.getItem('backend_bridge_refresh_token');
+
   let lastError = null;
 
-  for (const url of endpoints) {
-    try {
-      const res = await publicApi.post(url, { refresh });
-      if (res.data?.access) {
-        localStorage.setItem('access_token', res.data.access);
-        localStorage.setItem('backend_bridge_access_token', res.data.access);
-        if (res.data?.refresh) {
-          localStorage.setItem('refresh_token', res.data.refresh);
-          localStorage.setItem('backend_bridge_refresh_token', res.data.refresh);
+  // 1-qadam: Refresh token yaroqli bo'lsa /api/resresh/ orqali yangilash
+  if (refresh && !isJwtExpired(refresh, 2)) {
+    const refreshEndpoints = ['/api/resresh/', '/api/token/refresh/'];
+    for (const url of refreshEndpoints) {
+      try {
+        const res = await publicApi.post(url, { refresh });
+        if (res.data?.access) {
+          if (!isLocal) {
+            localStorage.setItem('access_token', res.data.access);
+          }
+          localStorage.setItem('backend_bridge_access_token', res.data.access);
+          if (res.data?.refresh) {
+            if (!isLocal) {
+              localStorage.setItem('refresh_token', res.data.refresh);
+            }
+            localStorage.setItem('backend_bridge_refresh_token', res.data.refresh);
+          }
+          if (typeof window !== 'undefined' && !isLocal) {
+            window.dispatchEvent(
+              new CustomEvent('auth:token-refreshed', {
+                detail: { access: res.data.access },
+              })
+            );
+          }
+          return res.data.access;
         }
-        return res.data.access;
+      } catch (err) {
+        lastError = err;
+        if (err.response?.status === 404 || err.response?.status === 405) {
+          continue;
+        }
+        break;
       }
-    } catch (err) {
-      lastError = err;
-      if (err.response?.status === 404 || err.response?.status === 405) {
-        continue;
+    }
+  }
+
+  // 2-qadam: Agar backendning qisqa muddatli refresh tokeni ham eskirgan bo'lsa,
+  // aktiv sessiya ma'lumotlari orqali orqa fonda jim (silent) yangi JWT juftligini olamiz
+  if (!isLocal) {
+    const creds = getSessionCredentials();
+    const activeUsername = localStorage.getItem('username');
+    if (
+      creds?.u &&
+      creds?.p &&
+      (!activeUsername || creds.u.toLowerCase() === activeUsername.toLowerCase())
+    ) {
+      const loginEndpoints = ['/api/token/', '/api/users/login/'];
+      for (const loginUrl of loginEndpoints) {
+        try {
+          const res = await publicApi.post(loginUrl, {
+            username: creds.u,
+            password: creds.p,
+          });
+          const data = res.data || {};
+          const newAccess =
+            data.access ||
+            data.token ||
+            data.access_token ||
+            data.tokens?.access;
+          const newRefresh =
+            data.refresh ||
+            data.refresh_token ||
+            data.tokens?.refresh;
+
+          if (newAccess) {
+            localStorage.setItem('access_token', newAccess);
+            localStorage.setItem('backend_bridge_access_token', newAccess);
+            if (newRefresh) {
+              localStorage.setItem('refresh_token', newRefresh);
+              localStorage.setItem('backend_bridge_refresh_token', newRefresh);
+            }
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(
+                new CustomEvent('auth:token-refreshed', {
+                  detail: { access: newAccess },
+                })
+              );
+            }
+            return newAccess;
+          }
+        } catch (err) {
+          lastError = err;
+          if (err.response?.status === 404 || err.response?.status === 405) {
+            continue;
+          }
+          break;
+        }
       }
-      break;
     }
   }
 
   throw lastError || new Error('Refresh failed');
 }
 
-// Agar token eskirgan yoki yaroqsiz bo'lsa (401 xatolik)
+export function ensureFreshAccessToken() {
+  if (!refreshPromise) {
+    refreshPromise = performTokenRefresh().finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
+}
+
+// So'rov yuborilishidan oldin JWT tokenni tekshirish, kerak bo'lsa oldindan yangilash va qo'shish
+api.interceptors.request.use(
+  async (config) => {
+    const reqUrl = config?.url || '';
+    if (isAuthBypassUrl(reqUrl)) {
+      return config;
+    }
+
+    let token = localStorage.getItem('access_token');
+    const bridgeToken = localStorage.getItem('backend_bridge_access_token');
+    const isLocal =
+      localStorage.getItem('is_approved_local_session') === 'true' ||
+      (token && token.startsWith('approved_local_token_'));
+
+    if (isLocal) {
+      token = bridgeToken && !isJwtExpired(bridgeToken, 5) ? bridgeToken : null;
+    } else if (
+      token &&
+      !token.startsWith('session_') &&
+      isJwtExpired(token, 15)
+    ) {
+      try {
+        const freshToken = await ensureFreshAccessToken();
+        if (freshToken) {
+          token = freshToken;
+        }
+      } catch {
+        // Agar yangilab bo'lmasa mavjud token bilan davom etamiz
+      }
+    }
+
+    if (
+      token &&
+      !token.startsWith('approved_local_token_') &&
+      !token.startsWith('session_')
+    ) {
+      setAuthHeader(config, token);
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+// Agar token eskirgan bo'lsa (401 xatolik), sessiyani o'chirmasdan qayta yangilab yuborish
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
     const reqUrl = originalRequest?.url || '';
 
-    // Login, refresh yoki profil tekshirish so'rovlaridagi 401 da sessiyani o'chirmaymiz
     if (
-      reqUrl.includes('/api/token/') ||
-      reqUrl.includes('/api/resresh/') ||
-      reqUrl.includes('/api/users/login/') ||
+      isAuthBypassUrl(reqUrl) ||
       reqUrl.includes('/api/users/me/') ||
       reqUrl.includes('/api/users/profile/')
     ) {
       return Promise.reject(error);
     }
 
-    if (error.response && error.response.status === 401 && !originalRequest?._retry) {
+    if (error.response && error.response.status === 401 && originalRequest && !originalRequest._retry) {
       originalRequest._retry = true;
-      const refresh =
-        localStorage.getItem('refresh_token') ||
-        localStorage.getItem('backend_bridge_refresh_token');
 
-      if (refresh) {
-        try {
-          if (!refreshPromise) {
-            refreshPromise = performTokenRefresh(refresh).finally(() => {
-              refreshPromise = null;
-            });
-          }
-          const newAccess = await refreshPromise;
-          if (newAccess) {
-            originalRequest.headers = originalRequest.headers || {};
-            originalRequest.headers.Authorization = `Bearer ${newAccess}`;
-            return api(originalRequest);
-          }
-        } catch {
-          // Refresh token ham eskirgan bo'lsa davom etamiz
-        }
-      }
+      // Agar parallel so'rov allaqachon tokenni yangilab ulgurgan bo'lsa, darhol o'shani ishlatamiz
+      const sentToken = getSentBearerToken(originalRequest);
+      const currentStored = localStorage.getItem('access_token');
+      const isLocal = localStorage.getItem('is_approved_local_session') === 'true';
 
-      // Agar foydalanuvchi tizimga kirgan bo'lsa (yoki lokal sessiya bo'lsa),
-      // brauzer refresh qilinganda foydalanuvchini logindan chiqarib yubormaymiz
       if (
-        localStorage.getItem('is_approved_local_session') === 'true' ||
-        (localStorage.getItem('access_token') && localStorage.getItem('username'))
+        !isLocal &&
+        currentStored &&
+        !currentStored.startsWith('approved_local_token_') &&
+        !currentStored.startsWith('session_') &&
+        currentStored !== sentToken &&
+        !isJwtExpired(currentStored, 5)
       ) {
-        return Promise.reject(error);
+        setAuthHeader(originalRequest, currentStored);
+        return api(originalRequest);
       }
 
-      console.warn('Avtorizatsiya muddati tugagan. Eskirgan token tozalanmoqda...');
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
-      localStorage.removeItem('username');
-      localStorage.removeItem('user_role');
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('auth:unauthorized'));
+      try {
+        const newAccess = await ensureFreshAccessToken();
+        if (newAccess) {
+          setAuthHeader(originalRequest, newAccess);
+          return api(originalRequest);
+        }
+      } catch {
+        // Refresh va silent re-auth ham ishlamagan taqdirda ham foydalanuvchini logindan chiqarib yubormaymiz!
+        // Faqat foydalanuvchi o'zi "Chiqish (Logout)" tugmasini bosgandagina sessiya tozalanadi.
       }
     }
+
     return Promise.reject(error);
   }
 );

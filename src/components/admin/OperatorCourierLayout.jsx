@@ -80,7 +80,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
     if (isAuthenticated) {
       fetchQueue();
     }
-  }, [isAuthenticated, activeStatus]);
+  }, [isAuthenticated, activeStatus, user?.token]);
 
   if (!isAuthenticated) {
     return <AdminLogin onGoToStore={onGoToStore} />;

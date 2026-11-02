@@ -161,10 +161,32 @@ function AppContent() {
     setCurrentRoute(getActiveRoute());
   };
 
-  if (currentRoute === 'register_page' || currentRoute === 'login_page') {
+  const ownPanelPath = isAuthenticated ? getRouteForRole(userRole, user?.username) : '/login';
+
+  // Agar foydalanuvchi allaqachon tizimga kirgan bo'lsa va /login sahifasida refresh qilsa,
+  // login oynasiga chiqarib yubormasdan o'z paneliga yo'naltiramiz
+  useEffect(() => {
+    if (isAuthenticated && currentRoute === 'login_page') {
+      window.history.replaceState({}, '', ownPanelPath);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  }, [isAuthenticated, currentRoute, ownPanelPath]);
+
+  const effectiveRoute =
+    isAuthenticated && currentRoute === 'login_page'
+      ? userRole === 'admin'
+        ? 'first_admin'
+        : userRole === 'affiliate'
+        ? 'second_admin'
+        : userRole === 'courier'
+        ? 'courier_panel'
+        : 'operator_panel'
+      : currentRoute;
+
+  if (effectiveRoute === 'register_page' || effectiveRoute === 'login_page') {
     return (
       <AdminLogin
-        initialMode={currentRoute === 'register_page' ? 'register' : 'login'}
+        initialMode={effectiveRoute === 'register_page' ? 'register' : 'login'}
         onGoToStore={() => {
           setSelectedProductId(null);
           navigateTo('/');
@@ -173,10 +195,8 @@ function AppContent() {
     );
   }
 
-  const ownPanelPath = isAuthenticated ? getRouteForRole(userRole, user?.username) : '/login';
-
   // 3-chi Panel: Superadmin boshqaruv paneli (/superadmin, /superuser, /admin)
-  if (currentRoute === 'first_admin') {
+  if (effectiveRoute === 'first_admin') {
     if (isAuthenticated && !isAdmin) {
       return (
         <AccessDeniedView
@@ -206,7 +226,7 @@ function AppContent() {
   }
 
   // 2-chi Panel: Reklamachi/Targetolog kabineti (/targetolog)
-  if (currentRoute === 'second_admin') {
+  if (effectiveRoute === 'second_admin') {
     if (isAuthenticated && !isAdmin && userRole !== 'affiliate') {
       return (
         <AccessDeniedView
@@ -236,7 +256,7 @@ function AppContent() {
   }
 
   // 4-chi Panel: Operator ishchi paneli (/operator)
-  if (currentRoute === 'operator_panel') {
+  if (effectiveRoute === 'operator_panel') {
     if (isAuthenticated && !isAdmin && userRole !== 'operator') {
       return (
         <AccessDeniedView
@@ -263,7 +283,7 @@ function AppContent() {
   }
 
   // 5-chi Panel: Kuryer ishchi paneli (/courier)
-  if (currentRoute === 'courier_panel') {
+  if (effectiveRoute === 'courier_panel') {
     if (isAuthenticated && !isAdmin && userRole !== 'courier') {
       return (
         <AccessDeniedView
@@ -312,8 +332,6 @@ function AppContent() {
           />
         )}
       </main>
-
-      <LoginModal />
 
       <footer className="bg-slate-950 text-slate-400 border-t border-slate-800/80 mt-auto py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs gap-4">
@@ -376,6 +394,7 @@ export default function App() {
   return (
     <AuthProvider>
       <AppContent />
+      <LoginModal />
     </AuthProvider>
   );
 }

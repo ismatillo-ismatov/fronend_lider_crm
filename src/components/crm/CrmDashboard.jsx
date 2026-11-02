@@ -79,7 +79,7 @@ export default function CrmDashboard({ initialTab = 'all' }) {
     if (isAuthenticated) {
       fetchOrders();
     }
-  }, [isAuthenticated, fromDate, toDate]);
+  }, [isAuthenticated, user?.token, fromDate, toDate]);
 
   if (!isAuthenticated) {
     return (
@@ -297,12 +297,20 @@ export default function CrmDashboard({ initialTab = 'all' }) {
         <div className="p-6 bg-red-50 border border-red-200 rounded-3xl text-center space-y-3">
           <AlertCircle className="w-8 h-8 text-red-600 mx-auto" />
           <p className="text-sm font-bold text-red-800">{error}</p>
-          <button
-            onClick={fetchOrders}
-            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl transition cursor-pointer"
-          >
-            Qayta urinish
-          </button>
+          <div className="flex items-center justify-center gap-2.5">
+            <button
+              onClick={fetchOrders}
+              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl transition cursor-pointer"
+            >
+              Qayta urinish
+            </button>
+            <button
+              onClick={() => setIsLoginModalOpen(true)}
+              className="px-4 py-2 bg-slate-900 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl transition cursor-pointer"
+            >
+              Sessiyani yangilash (Login)
+            </button>
+          </div>
         </div>
       ) : filteredOrders.length === 0 ? (
         <div className="py-16 text-center bg-white rounded-3xl border border-slate-200/80 p-8 space-y-2">

@@ -37,7 +37,7 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
         if (dashData) setDashboardData(dashData);
       });
     }
-  }, [isAuthenticated, isAdmin, activeMenu]);
+  }, [isAuthenticated, isAdmin, activeMenu, user?.token]);
 
   if (!isAuthenticated) {
     return <AdminLogin onGoToStore={onGoToStore} />;
