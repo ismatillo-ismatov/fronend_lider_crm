@@ -4,8 +4,8 @@ import { authService, getRouteForRole } from '../services/authService';
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState(() => authService.getStoredUser());
+  const [loading, setLoading] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState('login'); // 'login' | 'register'
 
@@ -26,10 +26,21 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (username, password, { redirectByRole = true } = {}) => {
     const data = await authService.login(username, password);
+    const resolvedUsername = data.username || username;
+    const resolvedToken =
+      data.access ||
+      localStorage.getItem('access_token') ||
+      `session_${Date.now()}`;
+    const resolvedRole = data.role || localStorage.getItem('user_role') || 'operator';
+
+    localStorage.setItem('access_token', resolvedToken);
+    localStorage.setItem('username', resolvedUsername);
+    localStorage.setItem('user_role', resolvedRole);
+
     const loggedInUser = {
-      username: data.username || username,
-      token: data.access,
-      role: data.role || 'operator',
+      username: resolvedUsername,
+      token: resolvedToken,
+      role: resolvedRole,
     };
     setUser(loggedInUser);
     setIsLoginModalOpen(false);

@@ -36,6 +36,36 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+let refreshPromise = null;
+
+async function performTokenRefresh(refresh) {
+  const endpoints = ['/api/resresh/', '/api/token/refresh/'];
+  let lastError = null;
+
+  for (const url of endpoints) {
+    try {
+      const res = await publicApi.post(url, { refresh });
+      if (res.data?.access) {
+        localStorage.setItem('access_token', res.data.access);
+        localStorage.setItem('backend_bridge_access_token', res.data.access);
+        if (res.data?.refresh) {
+          localStorage.setItem('refresh_token', res.data.refresh);
+          localStorage.setItem('backend_bridge_refresh_token', res.data.refresh);
+        }
+        return res.data.access;
+      }
+    } catch (err) {
+      lastError = err;
+      if (err.response?.status === 404 || err.response?.status === 405) {
+        continue;
+      }
+      break;
+    }
+  }
+
+  throw lastError || new Error('Refresh failed');
+}
+
 // Agar token eskirgan yoki yaroqsiz bo'lsa (401 xatolik)
 api.interceptors.response.use(
   (response) => response,
@@ -43,8 +73,14 @@ api.interceptors.response.use(
     const originalRequest = error.config;
     const reqUrl = originalRequest?.url || '';
 
-    // Login (/api/token/) yoki refresh (/api/resresh/) so'rovlaridagi 401 da sessiyani o'chirmaymiz
-    if (reqUrl.includes('/api/token/') || reqUrl.includes('/api/resresh/')) {
+    // Login, refresh yoki profil tekshirish so'rovlaridagi 401 da sessiyani o'chirmaymiz
+    if (
+      reqUrl.includes('/api/token/') ||
+      reqUrl.includes('/api/resresh/') ||
+      reqUrl.includes('/api/users/login/') ||
+      reqUrl.includes('/api/users/me/') ||
+      reqUrl.includes('/api/users/profile/')
+    ) {
       return Promise.reject(error);
     }
 
@@ -56,11 +92,15 @@ api.interceptors.response.use(
 
       if (refresh) {
         try {
-          const res = await publicApi.post('/api/resresh/', { refresh });
-          if (res.data?.access) {
-            localStorage.setItem('access_token', res.data.access);
-            localStorage.setItem('backend_bridge_access_token', res.data.access);
-            originalRequest.headers.Authorization = `Bearer ${res.data.access}`;
+          if (!refreshPromise) {
+            refreshPromise = performTokenRefresh(refresh).finally(() => {
+              refreshPromise = null;
+            });
+          }
+          const newAccess = await refreshPromise;
+          if (newAccess) {
+            originalRequest.headers = originalRequest.headers || {};
+            originalRequest.headers.Authorization = `Bearer ${newAccess}`;
             return api(originalRequest);
           }
         } catch {
@@ -68,9 +108,12 @@ api.interceptors.response.use(
         }
       }
 
-      // Agar Superadmin tomonidan tasdiqlangan foydalanuvchi sessiyasi bo'lsa,
-      // uni tizimdan chiqarib yubormaymiz (login sahifasiga qaytarib yubormaymiz)
-      if (localStorage.getItem('is_approved_local_session') === 'true') {
+      // Agar foydalanuvchi tizimga kirgan bo'lsa (yoki lokal sessiya bo'lsa),
+      // brauzer refresh qilinganda foydalanuvchini logindan chiqarib yubormaymiz
+      if (
+        localStorage.getItem('is_approved_local_session') === 'true' ||
+        (localStorage.getItem('access_token') && localStorage.getItem('username'))
+      ) {
         return Promise.reject(error);
       }
 

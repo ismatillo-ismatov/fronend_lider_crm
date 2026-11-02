@@ -18,31 +18,49 @@ function decodeJwtPayload(token) {
   }
 }
 
-export function normalizeRole(role, username = '') {
+export function normalizeRole(role, username = '', isSuperuser = false) {
   const uname = String(username || '').trim().toLowerCase();
   const r = String(role || '').trim().toLowerCase();
 
-  // Agar madina yoki operator hisobi bo'lsa va tasodifan admin bo'lib qolgan bo'lsa
-  if (uname === 'madina' && (!r || r === 'admin' || r === 'superadmin')) {
+  // Agar madina hisobi bo'lsa har doim operator
+  if (uname === 'madina') {
     return 'operator';
   }
 
   if (r === 'oprator' || r === 'operator') return 'operator';
   if (r === 'courier' || r === 'kuryer') return 'courier';
   if (r === 'affiliate' || r === 'targetolog') return 'affiliate';
-  if (r === 'admin' || r === 'superadmin') {
+  if (r === 'admin' || r === 'superadmin' || r === 'superuser' || r === 'staff') {
+    return 'admin';
+  }
+  if (isSuperuser) {
     return 'admin';
   }
   return null;
 }
 
-function inferRoleFromUsername(username) {
+function isExplicitAdminUsername(username) {
   const lower = String(username || '').trim().toLowerCase();
-  if (!lower) return 'operator';
+  return (
+    lower === 'admin' ||
+    lower === 'superadmin' ||
+    lower === 'superuser' ||
+    lower === 'ismatov' ||
+    lower === 'ismatillo' ||
+    lower.startsWith('admin') ||
+    lower.startsWith('super')
+  );
+}
+
+function detectNonAdminKeywordRole(username) {
+  const lower = String(username || '').trim().toLowerCase();
+  if (!lower) return null;
   if (lower === 'madina' || lower.includes('operator') || lower.includes('oprator')) {
     return 'operator';
   }
-  if (lower.includes('courier') || lower.includes('kuryer')) return 'courier';
+  if (lower.includes('courier') || lower.includes('kuryer')) {
+    return 'courier';
+  }
   if (
     lower.includes('affiliate') ||
     lower.includes('target') ||
@@ -50,10 +68,64 @@ function inferRoleFromUsername(username) {
   ) {
     return 'affiliate';
   }
-  if (lower === 'admin' || lower === 'superadmin' || lower.startsWith('admin')) {
-    return 'admin';
+  return null;
+}
+
+function resolveAccountRole({
+  explicitRole,
+  username,
+  jwtClaims,
+  isSuperuserFlag = false,
+  isLocalSession = false,
+  localUser = null,
+}) {
+  const cleanUsername = String(username || '').trim();
+
+  // 1. Aniq operator/courier/affiliate keyword bo'lsa (masalan madina, operator_*, kuryer_*, target_*)
+  const nonAdminKeyword = detectNonAdminKeywordRole(cleanUsername);
+  if (nonAdminKeyword === 'operator' && cleanUsername.toLowerCase() === 'madina') {
+    return 'operator';
   }
-  // Noma'lum oddiy userlarni xavfsizlik uchun aslo 'admin' qilmaymiz!
+
+  // 2. Agar lokal ro'yxatdan o'tgan foydalanuvchi bo'lsa (/register orqali), o'z roli ustuvor
+  const localNormalized = localUser?.role ? normalizeRole(localUser.role, cleanUsername) : null;
+  if (localNormalized && localNormalized !== 'admin') {
+    return localNormalized;
+  }
+
+  // 3. Backenddan yoki JWT dan aniq role kelgan bo'lsa
+  const explicitNormalized = normalizeRole(explicitRole, cleanUsername, isSuperuserFlag);
+  if (explicitNormalized) {
+    if (explicitNormalized === 'admin' && isLocalSession) {
+      return localNormalized || nonAdminKeyword || 'operator';
+    }
+    return explicitNormalized;
+  }
+
+  // 4. Username ichida operator/courier/affiliate kalit so'zi bo'lsa
+  if (nonAdminKeyword) {
+    return nonAdminKeyword;
+  }
+
+  // 5. Haqiqiy backend JWT sessiyasi bo'lsa va admin username yoki Django createsuperuser (user_id === 1) bo'lsa
+  if (!isLocalSession) {
+    if (
+      isSuperuserFlag ||
+      isExplicitAdminUsername(cleanUsername) ||
+      Number(jwtClaims?.user_id) === 1
+    ) {
+      return 'admin';
+    }
+  }
+
+  // 6. Boshqa barcha noma'lum hisoblar uchun xavfsiz default: operator
+  return 'operator';
+}
+
+function inferRoleFromUsername(username) {
+  const nonAdmin = detectNonAdminKeywordRole(username);
+  if (nonAdmin) return nonAdmin;
+  if (isExplicitAdminUsername(username)) return 'admin';
   return 'operator';
 }
 
@@ -229,66 +301,73 @@ export const authService = {
       throw rejectedErr;
     }
 
-    const jwtClaims = data.access ? decodeJwtPayload(data.access) : null;
+    const accessToken =
+      data.access ||
+      data.token ||
+      data.access_token ||
+      data.tokens?.access;
+    const refreshToken =
+      data.refresh ||
+      data.refresh_token ||
+      data.tokens?.refresh;
 
-    // DIQQAT: role maydoni is_superuser dan USTUVOR bo'lishi shart!
+    const jwtClaims = accessToken ? decodeJwtPayload(accessToken) : null;
+
+    const isSuperuserFlag = Boolean(
+      data.is_superuser ||
+        data.is_staff ||
+        data.user?.is_superuser ||
+        data.user?.is_staff ||
+        jwtClaims?.is_superuser ||
+        jwtClaims?.is_staff
+    );
+
     let explicitRole =
       data.role ||
       data.user?.role ||
-      jwtClaims?.role ||
-      localUser?.role;
+      jwtClaims?.role;
 
-    let resolvedRole = normalizeRole(explicitRole, cleanUsername);
-
-    if (data.access) {
-      localStorage.setItem('access_token', data.access);
-      localStorage.setItem('backend_bridge_access_token', data.access);
-      if (data.refresh) {
-        localStorage.setItem('refresh_token', data.refresh);
-        localStorage.setItem('backend_bridge_refresh_token', data.refresh);
-      }
-      localStorage.setItem('username', cleanUsername);
-      localStorage.removeItem('is_approved_local_session');
+    const finalToken = accessToken || `session_${Date.now()}`;
+    localStorage.setItem('access_token', finalToken);
+    if (accessToken) {
+      localStorage.setItem('backend_bridge_access_token', accessToken);
     }
+    if (refreshToken) {
+      localStorage.setItem('refresh_token', refreshToken);
+      localStorage.setItem('backend_bridge_refresh_token', refreshToken);
+    }
+    localStorage.setItem('username', cleanUsername);
+    localStorage.removeItem('is_approved_local_session');
 
-    // Agar token javobida role bo'lmasa, /api/users/me/ yoki /api/users/ dan tekshirib olamiz
-    if (!resolvedRole && data.access) {
-      for (const meUrl of ['/api/users/me/', '/api/users/profile/', '/api/users/']) {
-        try {
-          const meRes = await api.get(meUrl);
-          if (meRes.data && !Array.isArray(meRes.data) && meRes.data.role) {
-            resolvedRole = normalizeRole(meRes.data.role, cleanUsername);
-            if (resolvedRole) break;
-          } else {
-            const list = Array.isArray(meRes.data)
-              ? meRes.data
-              : Array.isArray(meRes.data?.results)
-              ? meRes.data.results
-              : null;
-            if (list) {
-              const matched = list.find(
-                (u) => u.username?.toLowerCase() === cleanUsername.toLowerCase()
-              );
-              if (matched?.role) {
-                resolvedRole = normalizeRole(matched.role, cleanUsername);
-                if (resolvedRole) break;
-              }
-            }
+    // Agar backendda /api/users/me/ mavjud bo'lsa va token javobida role bo'lmasa
+    if (!explicitRole && !isSuperuserFlag && accessToken) {
+      try {
+        const meRes = await api.get('/api/users/me/');
+        if (meRes.data && !Array.isArray(meRes.data)) {
+          if (meRes.data.role) explicitRole = meRes.data.role;
+          if (meRes.data.is_superuser) {
+            explicitRole = explicitRole || 'admin';
           }
-        } catch {
-          // ignore 404/403
         }
+      } catch {
+        // Backendda /api/users/me/ yo'q bo'lsa (404), davom etamiz
       }
     }
 
-    if (!resolvedRole) {
-      resolvedRole = inferRoleFromUsername(cleanUsername);
-    }
+    const resolvedRole = resolveAccountRole({
+      explicitRole,
+      username: cleanUsername,
+      jwtClaims,
+      isSuperuserFlag,
+      isLocalSession: false,
+      localUser,
+    });
 
     localStorage.setItem('user_role', resolvedRole);
 
     return {
       ...data,
+      access: finalToken,
       username: cleanUsername,
       role: resolvedRole,
     };
@@ -301,6 +380,8 @@ export const authService = {
   logout: () => {
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
+    localStorage.removeItem('backend_bridge_access_token');
+    localStorage.removeItem('backend_bridge_refresh_token');
     localStorage.removeItem('username');
     localStorage.removeItem('user_role');
     localStorage.removeItem('is_approved_local_session');
@@ -320,16 +401,48 @@ export const authService = {
   },
 
   getStoredUser: () => {
-    const token = localStorage.getItem('access_token');
+    const token =
+      localStorage.getItem('access_token') ||
+      localStorage.getItem('backend_bridge_access_token');
     const username = localStorage.getItem('username');
     if (!token || !username) {
       return null;
     }
-    const rawRole =
-      localStorage.getItem('user_role') ||
-      usersService.findLocalUserByUsername(username)?.role;
-    const role = normalizeRole(rawRole, username) || inferRoleFromUsername(username);
-    if (role !== rawRole) {
+    if (!localStorage.getItem('access_token')) {
+      localStorage.setItem('access_token', token);
+    }
+
+    const isLocalSession =
+      localStorage.getItem('is_approved_local_session') === 'true' ||
+      token.startsWith('approved_local_token_');
+    const localUser = usersService.findLocalUserByUsername(username);
+    const jwtClaims = !isLocalSession ? decodeJwtPayload(token) : null;
+    const storedRole = localStorage.getItem('user_role');
+
+    const resolvedFromAccount = resolveAccountRole({
+      explicitRole: jwtClaims?.role || null,
+      username,
+      jwtClaims,
+      isSuperuserFlag: Boolean(jwtClaims?.is_superuser || jwtClaims?.is_staff),
+      isLocalSession,
+      localUser,
+    });
+
+    // Agar hisob aniq Superadmin bo'lsa (user_id === 1 yoki admin username) -> 'admin'
+    // Agar lokal foydalanuvchi yoki keyword bo'lsa -> o'z roli
+    // Aks holda saqlangan rolni normallashtirib olamiz
+    let role = resolvedFromAccount;
+    if (
+      role === 'operator' &&
+      storedRole &&
+      storedRole !== 'admin' &&
+      !localUser &&
+      !detectNonAdminKeywordRole(username)
+    ) {
+      role = normalizeRole(storedRole, username) || 'operator';
+    }
+
+    if (role !== storedRole) {
       localStorage.setItem('user_role', role);
     }
     return { username, token, role };

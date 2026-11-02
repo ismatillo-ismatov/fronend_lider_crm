@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { getRouteForRole, normalizeRole } from '../../services/authService';
+import { normalizeRole } from '../../services/authService';
 import AdminSidebar from './AdminSidebar';
 import { ADMIN_MENU_ITEMS } from '../../utils/adminMenus';
 import AdminTopNavbar from './AdminTopNavbar';
@@ -26,14 +26,6 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
     ? normalizeRole(user?.role, user?.username) || 'operator'
     : null;
   const isAdmin = userRole === 'admin';
-
-  useEffect(() => {
-    if (isAuthenticated && !isAdmin && typeof window !== 'undefined') {
-      const target = getRouteForRole(userRole, user?.username);
-      window.history.replaceState({}, '', target);
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    }
-  }, [isAuthenticated, isAdmin, userRole, user?.username]);
 
   useEffect(() => {
     if (isAuthenticated && isAdmin) {

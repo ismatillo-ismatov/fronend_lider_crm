@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { getRouteForRole, normalizeRole } from './services/authService';
+import { ShieldAlert, ArrowRight, LogOut, Store } from 'lucide-react';
 import Header from './components/common/Header';
 import VitrinaView from './components/vitrina/VitrinaView';
 import ProductDetailPage from './components/vitrina/ProductDetailPage';
@@ -9,6 +10,13 @@ import SecondAdminLayout from './components/admin/SecondAdminLayout';
 import OperatorCourierLayout from './components/admin/OperatorCourierLayout';
 import AdminLogin from './components/admin/AdminLogin';
 import LoginModal from './components/auth/LoginModal';
+
+const ROLE_LABELS = {
+  admin: 'Superadmin',
+  affiliate: 'Targetolog / Reklamachi',
+  operator: 'Operator',
+  courier: 'Kuryer',
+};
 
 function getActiveRoute() {
   if (typeof window === 'undefined') return 'store';
@@ -23,13 +31,16 @@ function getActiveRoute() {
     return 'login_page';
   }
 
-  // 4-chi Panel: Operator va Kuryer ishchi paneli (/operator yoki /courier)
+  // 5-chi Panel: Kuryer ishchi paneli (/courier)
+  if (path.startsWith('/courier') || hash.startsWith('#/courier')) {
+    return 'courier_panel';
+  }
+
+  // 4-chi Panel: Operator ishchi paneli (/operator)
   if (
     host.startsWith('operator.') ||
     path.startsWith('/operator') ||
-    path.startsWith('/courier') ||
-    hash.startsWith('#/operator') ||
-    hash.startsWith('#/courier')
+    hash.startsWith('#/operator')
   ) {
     return 'operator_panel';
   }
@@ -48,13 +59,15 @@ function getActiveRoute() {
     return 'second_admin';
   }
 
-  // 3-chi Panel: Superadmin boshqaruv paneli (/superadmin yoki /admin)
+  // 3-chi Panel: Superadmin boshqaruv paneli (/superadmin, /superuser yoki /admin)
   if (
     path.startsWith('/superadmin') ||
+    path.startsWith('/superuser') ||
     path.startsWith('/admin') ||
     path.startsWith('/crm') ||
     path.startsWith('/panel') ||
     hash.startsWith('#/superadmin') ||
+    hash.startsWith('#/superuser') ||
     hash.startsWith('#/admin')
   ) {
     return 'first_admin';
@@ -64,8 +77,64 @@ function getActiveRoute() {
   return 'store';
 }
 
+function AccessDeniedView({ username, userRole, requiredLabel, ownPanelPath, onGoOwnPanel, onSwitchAccount, onGoStore }) {
+  const currentRoleLabel = ROLE_LABELS[userRole] || userRole;
+  return (
+    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-7 text-center space-y-5 shadow-2xl">
+        <div className="w-14 h-14 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400 mx-auto">
+          <ShieldAlert className="w-7 h-7" />
+        </div>
+
+        <div className="space-y-2">
+          <span className="inline-block px-3 py-1 rounded-full bg-red-500/10 text-red-400 text-[11px] font-extrabold uppercase tracking-wider">
+            403 • Kirish taqiqlangan
+          </span>
+          <h2 className="text-xl font-extrabold text-white">
+            Bu sahifa faqat {requiredLabel} uchun!
+          </h2>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Siz hozir <span className="text-white font-bold">{username}</span> (
+            <span className="text-emerald-400 font-bold">{currentRoleLabel}</span>) hisobi bilan
+            tizimga kirgansiz. Ushbu bo&apos;limga kirish huquqingiz yo&apos;q.
+          </p>
+        </div>
+
+        <div className="space-y-2.5 pt-1">
+          <button
+            type="button"
+            onClick={onGoOwnPanel}
+            className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-2xl transition flex items-center justify-center space-x-2 cursor-pointer"
+          >
+            <span>O&apos;z panelimga o&apos;tish ({ownPanelPath})</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onSwitchAccount}
+            className="w-full py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-2xl border border-slate-700 transition flex items-center justify-center space-x-2 cursor-pointer"
+          >
+            <LogOut className="w-4 h-4 text-amber-400" />
+            <span>Hisobdan chiqish va {requiredLabel} bo&apos;lib kirish</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onGoStore}
+            className="w-full py-2.5 px-4 text-slate-400 hover:text-white font-semibold text-xs transition flex items-center justify-center space-x-1.5 cursor-pointer"
+          >
+            <Store className="w-3.5 h-3.5" />
+            <span>Xaridorlar vitrinasiga o&apos;tish</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function AppContent() {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, logout } = useAuth();
   const [currentRoute, setCurrentRoute] = useState(getActiveRoute);
   const [selectedProductId, setSelectedProductId] = useState(null);
 
@@ -87,47 +156,6 @@ function AppContent() {
     };
   }, []);
 
-  // ProtectedRoute (URL Guard): Foydalanuvchi o'z rolidan boshqa panel URL manziliga kirmoqchi bo'lsa, darhol o'z paneliga redirect qilinadi
-  useEffect(() => {
-    if (!isAuthenticated || !userRole || isAdmin) return;
-
-    const path = window.location.pathname.toLowerCase();
-    const ownPanelPath = getRouteForRole(userRole, user?.username);
-
-    // 1. Hech bir oddiy rol (/admin, /superadmin, /crm, /panel) ga kira olmaydi
-    if (currentRoute === 'first_admin') {
-      window.history.replaceState({}, '', ownPanelPath);
-      setCurrentRoute(getActiveRoute());
-      return;
-    }
-
-    // 2. Operator faqat /operator va / (Vitrina) ga kira oladi (/targetolog yoki /courier ga emas)
-    if (userRole === 'operator') {
-      if (currentRoute === 'second_admin' || path.startsWith('/courier')) {
-        window.history.replaceState({}, '', '/operator');
-        setCurrentRoute(getActiveRoute());
-      }
-      return;
-    }
-
-    // 3. Kuryer faqat /courier ga kira oladi (/targetolog, /superadmin, /operator ga emas)
-    if (userRole === 'courier') {
-      if (currentRoute === 'second_admin' || path.startsWith('/operator')) {
-        window.history.replaceState({}, '', '/courier');
-        setCurrentRoute(getActiveRoute());
-      }
-      return;
-    }
-
-    // 4. Reklamachi (affiliate) faqat /targetolog va / (Vitrina) ga kira oladi (/operator, /courier, /superadmin ga emas)
-    if (userRole === 'affiliate') {
-      if (currentRoute === 'operator_panel') {
-        window.history.replaceState({}, '', '/targetolog');
-        setCurrentRoute(getActiveRoute());
-      }
-    }
-  }, [isAuthenticated, userRole, isAdmin, currentRoute, user?.username]);
-
   const navigateTo = (path) => {
     window.history.pushState({}, '', path);
     setCurrentRoute(getActiveRoute());
@@ -145,66 +173,23 @@ function AppContent() {
     );
   }
 
-  // ProtectedRoute Render Guard: Agar admin bo'lmasa va first_admin route bo'lsa, o'z panelini ko'rsatamiz
-  if (currentRoute === 'first_admin' && isAuthenticated && !isAdmin) {
-    if (userRole === 'affiliate') {
-      return (
-        <SecondAdminLayout
-          onGoToStore={() => {
-            setSelectedProductId(null);
-            navigateTo('/');
-          }}
-          onGoToAdmin={null}
-          onSelectProduct={(id) => {
-            setSelectedProductId(id);
-            navigateTo('/');
-          }}
-        />
-      );
-    }
-    return (
-      <OperatorCourierLayout
-        onGoToStore={() => {
-          setSelectedProductId(null);
-          navigateTo('/');
-        }}
-        onGoToAdmin={null}
-        onGoToDashboard={null}
-      />
-    );
-  }
+  const ownPanelPath = isAuthenticated ? getRouteForRole(userRole, user?.username) : '/login';
 
-  // 4-chi Panel: Operator va Kuryer ishchi paneli (/operator yoki /courier)
-  if (currentRoute === 'operator_panel') {
-    if (isAuthenticated && userRole === 'affiliate') {
-      return (
-        <SecondAdminLayout
-          onGoToStore={() => {
-            setSelectedProductId(null);
-            navigateTo('/');
-          }}
-          onGoToAdmin={null}
-          onSelectProduct={(id) => {
-            setSelectedProductId(id);
-            navigateTo('/');
-          }}
-        />
-      );
-    }
-    return (
-      <OperatorCourierLayout
-        onGoToStore={() => {
-          setSelectedProductId(null);
-          navigateTo('/');
-        }}
-        onGoToAdmin={isAdmin ? () => navigateTo('/superadmin') : null}
-        onGoToDashboard={isAdmin ? () => navigateTo('/targetolog') : null}
-      />
-    );
-  }
-
-  // 3-chi Panel: Superadmin boshqaruv paneli (/superadmin)
+  // 3-chi Panel: Superadmin boshqaruv paneli (/superadmin, /superuser, /admin)
   if (currentRoute === 'first_admin') {
+    if (isAuthenticated && !isAdmin) {
+      return (
+        <AccessDeniedView
+          username={user?.username}
+          userRole={userRole}
+          requiredLabel="Superadmin"
+          ownPanelPath={ownPanelPath}
+          onGoOwnPanel={() => navigateTo(ownPanelPath)}
+          onSwitchAccount={() => logout()}
+          onGoStore={() => navigateTo('/')}
+        />
+      );
+    }
     return (
       <FirstAdminLayout
         onGoToStore={() => {
@@ -222,15 +207,16 @@ function AppContent() {
 
   // 2-chi Panel: Reklamachi/Targetolog kabineti (/targetolog)
   if (currentRoute === 'second_admin') {
-    if (isAuthenticated && (userRole === 'operator' || userRole === 'courier')) {
+    if (isAuthenticated && !isAdmin && userRole !== 'affiliate') {
       return (
-        <OperatorCourierLayout
-          onGoToStore={() => {
-            setSelectedProductId(null);
-            navigateTo('/');
-          }}
-          onGoToAdmin={null}
-          onGoToDashboard={null}
+        <AccessDeniedView
+          username={user?.username}
+          userRole={userRole}
+          requiredLabel="Targetolog / Reklamachi"
+          ownPanelPath={ownPanelPath}
+          onGoOwnPanel={() => navigateTo(ownPanelPath)}
+          onSwitchAccount={() => logout()}
+          onGoStore={() => navigateTo('/')}
         />
       );
     }
@@ -245,6 +231,60 @@ function AppContent() {
           setSelectedProductId(id);
           navigateTo('/');
         }}
+      />
+    );
+  }
+
+  // 4-chi Panel: Operator ishchi paneli (/operator)
+  if (currentRoute === 'operator_panel') {
+    if (isAuthenticated && !isAdmin && userRole !== 'operator') {
+      return (
+        <AccessDeniedView
+          username={user?.username}
+          userRole={userRole}
+          requiredLabel="Operator"
+          ownPanelPath={ownPanelPath}
+          onGoOwnPanel={() => navigateTo(ownPanelPath)}
+          onSwitchAccount={() => logout()}
+          onGoStore={() => navigateTo('/')}
+        />
+      );
+    }
+    return (
+      <OperatorCourierLayout
+        onGoToStore={() => {
+          setSelectedProductId(null);
+          navigateTo('/');
+        }}
+        onGoToAdmin={isAdmin ? () => navigateTo('/superadmin') : null}
+        onGoToDashboard={isAdmin ? () => navigateTo('/targetolog') : null}
+      />
+    );
+  }
+
+  // 5-chi Panel: Kuryer ishchi paneli (/courier)
+  if (currentRoute === 'courier_panel') {
+    if (isAuthenticated && !isAdmin && userRole !== 'courier') {
+      return (
+        <AccessDeniedView
+          username={user?.username}
+          userRole={userRole}
+          requiredLabel="Kuryer"
+          ownPanelPath={ownPanelPath}
+          onGoOwnPanel={() => navigateTo(ownPanelPath)}
+          onSwitchAccount={() => logout()}
+          onGoStore={() => navigateTo('/')}
+        />
+      );
+    }
+    return (
+      <OperatorCourierLayout
+        onGoToStore={() => {
+          setSelectedProductId(null);
+          navigateTo('/');
+        }}
+        onGoToAdmin={isAdmin ? () => navigateTo('/superadmin') : null}
+        onGoToDashboard={isAdmin ? () => navigateTo('/targetolog') : null}
       />
     );
   }
