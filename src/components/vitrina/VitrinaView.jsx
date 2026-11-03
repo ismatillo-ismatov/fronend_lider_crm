@@ -126,13 +126,13 @@ export default function VitrinaView({ onOrderPlaced, onSelectProduct }) {
             </div>
             <div className="space-y-1 mt-4">
               <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-100">
-                Hamkorlik Dasturi
+                Sifat Kafolati
               </span>
               <h3 className="text-lg font-extrabold leading-snug">
-                Har bir sotuvdan yuqori reklamachi ulushi
+                100% Asl va sifatli mahsulotlar
               </h3>
               <p className="text-xs text-emerald-100/80">
-                Shaffof hisob-kitob va jonli balans nazorati
+                Qulay narxlar va tezkor xizmat ko&apos;rsatish
               </p>
             </div>
           </div>
@@ -286,7 +286,6 @@ export default function VitrinaView({ onOrderPlaced, onSelectProduct }) {
             <option value="default">Saralash: Standart</option>
             <option value="price_asc">Narxi: Arzondan qimmatga</option>
             <option value="price_desc">Narxi: Qimmatdan arzonga</option>
-            <option value="share_desc">Ulushi: Eng yuqori bonus</option>
           </select>
 
           <button

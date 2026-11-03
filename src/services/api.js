@@ -1,7 +1,11 @@
 import axios from 'axios';
 import {
+  getAuthItem,
+  getBridgeAccessToken,
+  getBridgeRefreshToken,
   getSessionCredentials,
   isJwtExpired,
+  updateTabTokens,
 } from '../utils/authStorage.js';
 
 // 1. Ochiq API'lar uchun instansiya (Vitrina: Mahsulotlar va Kategoriyalar)
@@ -56,10 +60,10 @@ function isAuthBypassUrl(url = '') {
 let refreshPromise = null;
 
 async function performTokenRefresh() {
-  const isLocal = localStorage.getItem('is_approved_local_session') === 'true';
+  const isLocal = getAuthItem('is_approved_local_session') === 'true';
   const refresh =
-    localStorage.getItem('refresh_token') ||
-    localStorage.getItem('backend_bridge_refresh_token');
+    (!isLocal && getAuthItem('refresh_token')) ||
+    getBridgeRefreshToken();
 
   let lastError = null;
 
@@ -70,16 +74,11 @@ async function performTokenRefresh() {
       try {
         const res = await publicApi.post(url, { refresh });
         if (res.data?.access) {
-          if (!isLocal) {
-            localStorage.setItem('access_token', res.data.access);
-          }
-          localStorage.setItem('backend_bridge_access_token', res.data.access);
-          if (res.data?.refresh) {
-            if (!isLocal) {
-              localStorage.setItem('refresh_token', res.data.refresh);
-            }
-            localStorage.setItem('backend_bridge_refresh_token', res.data.refresh);
-          }
+          updateTabTokens({
+            accessToken: res.data.access,
+            refreshToken: res.data.refresh,
+            isLocal,
+          });
           if (typeof window !== 'undefined' && !isLocal) {
             window.dispatchEvent(
               new CustomEvent('auth:token-refreshed', {
@@ -100,10 +99,10 @@ async function performTokenRefresh() {
   }
 
   // 2-qadam: Agar backendning qisqa muddatli refresh tokeni ham eskirgan bo'lsa,
-  // aktiv sessiya ma'lumotlari orqali orqa fonda jim (silent) yangi JWT juftligini olamiz
+  // shu tabning aktiv sessiya ma'lumotlari orqali orqa fonda jim (silent) yangi JWT juftligini olamiz
   if (!isLocal) {
     const creds = getSessionCredentials();
-    const activeUsername = localStorage.getItem('username');
+    const activeUsername = getAuthItem('username');
     if (
       creds?.u &&
       creds?.p &&
@@ -128,12 +127,11 @@ async function performTokenRefresh() {
             data.tokens?.refresh;
 
           if (newAccess) {
-            localStorage.setItem('access_token', newAccess);
-            localStorage.setItem('backend_bridge_access_token', newAccess);
-            if (newRefresh) {
-              localStorage.setItem('refresh_token', newRefresh);
-              localStorage.setItem('backend_bridge_refresh_token', newRefresh);
-            }
+            updateTabTokens({
+              accessToken: newAccess,
+              refreshToken: newRefresh,
+              isLocal: false,
+            });
             if (typeof window !== 'undefined') {
               window.dispatchEvent(
                 new CustomEvent('auth:token-refreshed', {
@@ -174,10 +172,10 @@ api.interceptors.request.use(
       return config;
     }
 
-    let token = localStorage.getItem('access_token');
-    const bridgeToken = localStorage.getItem('backend_bridge_access_token');
+    let token = getAuthItem('access_token');
+    const bridgeToken = getBridgeAccessToken();
     const isLocal =
-      localStorage.getItem('is_approved_local_session') === 'true' ||
+      getAuthItem('is_approved_local_session') === 'true' ||
       (token && token.startsWith('approved_local_token_'));
 
     if (isLocal) {
@@ -227,10 +225,9 @@ api.interceptors.response.use(
     if (error.response && error.response.status === 401 && originalRequest && !originalRequest._retry) {
       originalRequest._retry = true;
 
-      // Agar parallel so'rov allaqachon tokenni yangilab ulgurgan bo'lsa, darhol o'shani ishlatamiz
       const sentToken = getSentBearerToken(originalRequest);
-      const currentStored = localStorage.getItem('access_token');
-      const isLocal = localStorage.getItem('is_approved_local_session') === 'true';
+      const currentStored = getAuthItem('access_token');
+      const isLocal = getAuthItem('is_approved_local_session') === 'true';
 
       if (
         !isLocal &&
@@ -251,7 +248,6 @@ api.interceptors.response.use(
           return api(originalRequest);
         }
       } catch {
-        // Refresh va silent re-auth ham ishlamagan taqdirda ham foydalanuvchini logindan chiqarib yubormaymiz!
         // Faqat foydalanuvchi o'zi "Chiqish (Logout)" tugmasini bosgandagina sessiya tozalanadi.
       }
     }

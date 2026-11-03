@@ -46,14 +46,6 @@ export default function ProductCard({ product, onOrderClick, onDetailClick }) {
         >
           <Eye className="w-4 h-4" />
         </button>
-
-        {/* Bottom Left: Advertiser Bonus Pill */}
-        {Number(product.edvirtiser_share) > 0 && (
-          <div className="absolute bottom-3 left-3.5 z-10 flex items-center space-x-1 px-2.5 py-1 rounded-xl bg-amber-400/95 text-slate-950 text-[11px] font-extrabold shadow-sm">
-            <Sparkles className="w-3 h-3 fill-slate-950" />
-            <span>Bonus: ${Number(product.edvirtiser_share).toLocaleString()}</span>
-          </div>
-        )}
       </div>
 
       {/* Card Body */}

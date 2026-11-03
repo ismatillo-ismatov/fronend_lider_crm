@@ -81,12 +81,19 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
 
     setOrderLoading(true);
     try {
+      const urlStream =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('stream') ||
+            sessionStorage.getItem('active_stream_id')
+          : null;
+
       const payload = {
         customer_name: customerName.trim(),
         customer_phone: customerPhone.trim(),
         product: product.id,
-        price: parseFloat(orderPrice) || parseFloat(product.price),
+        price: parseFloat(product.price),
         status: 'new',
+        ...(urlStream && !Number.isNaN(Number(urlStream)) ? { stream: Number(urlStream) } : {}),
       };
 
       const result = await ordersService.createOrder(payload);
@@ -228,28 +235,16 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
               {product.name_uz}
             </h1>
 
-            {/* Dark Price & Bonus Banner */}
+            {/* Dark Price Banner */}
             <div className="p-5 rounded-2xl bg-slate-950 text-white flex flex-wrap items-center justify-between gap-4 border border-slate-800">
               <div>
                 <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block">
-                  Tavsiya etilgan sotuv narxi
+                  Mahsulot narxi
                 </span>
                 <span className="text-3xl font-black text-white">
                   ${Number(product.price).toLocaleString()}
                 </span>
               </div>
-
-              {Number(product.edvirtiser_share) > 0 && (
-                <div className="bg-amber-400/15 px-4 py-2.5 rounded-xl border border-amber-400/30">
-                  <div className="flex items-center space-x-2 text-xs text-amber-300 font-semibold">
-                    <Sparkles className="w-4 h-4 text-amber-400" />
-                    <span>Reklamachi ulushi:</span>
-                    <strong className="text-amber-300 font-black text-sm">
-                      ${Number(product.edvirtiser_share).toLocaleString()}
-                    </strong>
-                  </div>
-                </div>
-              )}
             </div>
 
             {product.description && (
@@ -340,16 +335,15 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">Kelishilgan Summa ($) *</label>
+                  <label className="text-xs font-bold text-slate-700">Narx ($)</label>
                   <div className="relative">
                     <DollarSign className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
                     <input
-                      type="number"
-                      step="0.01"
-                      required
-                      value={orderPrice}
-                      onChange={(e) => setOrderPrice(e.target.value)}
-                      className="w-full pl-10 pr-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-hidden focus:border-emerald-500 focus:ring-3 focus:ring-emerald-500/10"
+                      type="text"
+                      readOnly
+                      disabled
+                      value={Number(product.price).toLocaleString()}
+                      className="w-full pl-10 pr-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-extrabold text-slate-700 cursor-not-allowed select-none"
                     />
                   </div>
                 </div>

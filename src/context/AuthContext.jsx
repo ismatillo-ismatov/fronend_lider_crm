@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { authService, getRouteForRole } from '../services/authService';
 import { ensureFreshAccessToken } from '../services/api';
-import { isJwtExpired } from '../utils/authStorage';
+import { getAuthItem, isJwtExpired, setAuthItem } from '../utils/authStorage';
 
 const AuthContext = createContext(null);
 
@@ -23,41 +23,27 @@ export const AuthProvider = ({ children }) => {
     };
 
     const handleTokenRefreshed = (e) => {
-      const newToken = e?.detail?.access || localStorage.getItem('access_token');
+      const newToken = e?.detail?.access || getAuthItem('access_token');
       if (!newToken) return;
       setUser((prev) => (prev ? { ...prev, token: newToken } : authService.getStoredUser()));
     };
 
-    const handleStorageSync = (e) => {
-      if (
-        !e.key ||
-        e.key === 'access_token' ||
-        e.key === 'username' ||
-        e.key === 'user_role'
-      ) {
-        const synced = authService.getStoredUser();
-        setUser(synced);
-      }
-    };
-
     window.addEventListener('auth:unauthorized', handleUnauthorized);
     window.addEventListener('auth:token-refreshed', handleTokenRefreshed);
-    window.addEventListener('storage', handleStorageSync);
     return () => {
       window.removeEventListener('auth:unauthorized', handleUnauthorized);
       window.removeEventListener('auth:token-refreshed', handleTokenRefreshed);
-      window.removeEventListener('storage', handleStorageSync);
     };
   }, []);
 
-  // Aktiv sessiyani fonda avtomatik yangilab turish (refresh bosilganda token eskirib qolmasligi uchun)
+  // Aktiv tab sessiyasini fonda avtomatik yangilab turish (refresh bosilganda token eskirib qolmasligi uchun)
   useEffect(() => {
     if (!user?.username) return undefined;
 
     const keepSessionAlive = () => {
-      const isLocal = localStorage.getItem('is_approved_local_session') === 'true';
+      const isLocal = getAuthItem('is_approved_local_session') === 'true';
       if (isLocal) return;
-      const currentToken = localStorage.getItem('access_token');
+      const currentToken = getAuthItem('access_token');
       if (
         currentToken &&
         !currentToken.startsWith('approved_local_token_') &&
@@ -91,13 +77,13 @@ export const AuthProvider = ({ children }) => {
     const resolvedUsername = data.username || username;
     const resolvedToken =
       data.access ||
-      localStorage.getItem('access_token') ||
+      getAuthItem('access_token') ||
       `session_${Date.now()}`;
-    const resolvedRole = data.role || localStorage.getItem('user_role') || 'operator';
+    const resolvedRole = data.role || getAuthItem('user_role') || 'operator';
 
-    localStorage.setItem('access_token', resolvedToken);
-    localStorage.setItem('username', resolvedUsername);
-    localStorage.setItem('user_role', resolvedRole);
+    setAuthItem('access_token', resolvedToken);
+    setAuthItem('username', resolvedUsername);
+    setAuthItem('user_role', resolvedRole);
 
     const loggedInUser = {
       username: resolvedUsername,

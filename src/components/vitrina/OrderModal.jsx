@@ -26,12 +26,19 @@ export default function OrderModal({ product, onClose, onSuccess }) {
 
     setLoading(true);
     try {
+      const urlStream =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('stream') ||
+            sessionStorage.getItem('active_stream_id')
+          : null;
+
       const payload = {
         customer_name: customerName.trim(),
         customer_phone: customerPhone.trim(),
         product: product.id,
-        price: parseFloat(price) || parseFloat(product.price),
+        price: parseFloat(product.price),
         status: 'new',
+        ...(urlStream && !Number.isNaN(Number(urlStream)) ? { stream: Number(urlStream) } : {}),
       };
 
       const result = await ordersService.createOrder(payload);
@@ -181,16 +188,15 @@ export default function OrderModal({ product, onClose, onSuccess }) {
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">Kelishilgan Narx ($) *</label>
+              <label className="text-xs font-bold text-slate-700">Narx ($)</label>
               <div className="relative">
                 <DollarSign className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
                 <input
-                  type="number"
-                  step="0.01"
-                  required
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  className="w-full pl-10 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-hidden focus:border-emerald-500 focus:bg-white focus:ring-3 focus:ring-emerald-500/10"
+                  type="text"
+                  readOnly
+                  disabled
+                  value={Number(product.price).toLocaleString()}
+                  className="w-full pl-10 pr-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-extrabold text-slate-700 cursor-not-allowed select-none"
                 />
               </div>
             </div>

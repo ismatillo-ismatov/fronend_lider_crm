@@ -1,10 +1,11 @@
-import api, { publicApi } from './api';
+import api, { publicApi } from './api.js';
+import { getAuthItem } from '../utils/authStorage.js';
 
 export const ordersService = {
   // Yangi buyurtma yaratish (Ochiq yoki avtorizatsiyalangan)
   // Namuna: { customer_name, customer_phone, product, stream, price, status }
   createOrder: async (orderData) => {
-    const token = localStorage.getItem('access_token');
+    const token = getAuthItem('access_token');
     const isRealJwt = token && !token.startsWith('approved_local_token_');
     const client = isRealJwt ? api : publicApi;
     const response = await client.post('/api/orders/orders/', orderData);
@@ -23,7 +24,7 @@ export const ordersService = {
       const response = await api.get('/api/orders/orders/', { params: cleanParams });
       return response.data;
     } catch (err) {
-      if (err.response?.status === 401 && localStorage.getItem('is_approved_local_session') === 'true') {
+      if (err.response?.status === 401 && getAuthItem('is_approved_local_session') === 'true') {
         return [];
       }
       throw err;
@@ -42,7 +43,7 @@ export const ordersService = {
       const response = await api.get('/api/orders/dashboard/', { params: cleanParams });
       return response.data;
     } catch (err) {
-      if (err.response?.status === 401 && localStorage.getItem('is_approved_local_session') === 'true') {
+      if (err.response?.status === 401 && getAuthItem('is_approved_local_session') === 'true') {
         return {
           statistics: {
             total_orders: 0,
@@ -83,7 +84,7 @@ export const ordersService = {
       const response = await api.get('/api/orders/history/');
       return response.data;
     } catch (err) {
-      if (err.response?.status === 401 && localStorage.getItem('is_approved_local_session') === 'true') {
+      if (err.response?.status === 401 && getAuthItem('is_approved_local_session') === 'true') {
         return [];
       }
       throw err;

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { getRouteForRole, normalizeRole } from './services/authService';
+import { productsService, getMappedProductForStream } from './services/productsService';
 import { ShieldAlert, ArrowRight, LogOut, Store } from 'lucide-react';
 import Header from './components/common/Header';
 import VitrinaView from './components/vitrina/VitrinaView';
@@ -133,15 +134,75 @@ function AccessDeniedView({ username, userRole, requiredLabel, ownPanelPath, onG
   );
 }
 
+function getInitialProductIdFromUrl() {
+  if (typeof window === 'undefined') return null;
+  const pathMatch = window.location.pathname.match(/^\/product\/(\d+)/i);
+  if (pathMatch) return Number(pathMatch[1]);
+  const params = new URLSearchParams(window.location.search);
+  const prodParam = params.get('product');
+  if (prodParam && !Number.isNaN(Number(prodParam))) {
+    return Number(prodParam);
+  }
+  const streamId = params.get('stream');
+  if (streamId) {
+    const mappedProd = getMappedProductForStream(streamId);
+    if (mappedProd) return Number(mappedProd);
+  }
+  return null;
+}
+
 function AppContent() {
   const { isAuthenticated, user, logout } = useAuth();
   const [currentRoute, setCurrentRoute] = useState(getActiveRoute);
-  const [selectedProductId, setSelectedProductId] = useState(null);
+  const [selectedProductId, setSelectedProductId] = useState(getInitialProductIdFromUrl);
 
   const userRole = isAuthenticated
     ? normalizeRole(user?.role, user?.username) || 'operator'
     : null;
   const isAdmin = userRole === 'admin';
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const pathMatch = window.location.pathname.match(/^\/product\/(\d+)/i);
+    if (pathMatch) {
+      setSelectedProductId(Number(pathMatch[1]));
+    }
+    const params = new URLSearchParams(window.location.search);
+    const prodParam = params.get('product');
+    if (prodParam && !Number.isNaN(Number(prodParam))) {
+      setSelectedProductId(Number(prodParam));
+    }
+    const streamId = params.get('stream');
+    if (streamId) {
+      sessionStorage.setItem('active_stream_id', streamId);
+      const mappedProd = getMappedProductForStream(streamId);
+      if (mappedProd) {
+        setSelectedProductId((prev) => prev || Number(mappedProd));
+      } else if (!pathMatch && !prodParam) {
+        productsService
+          .resolveStreamProduct(streamId)
+          .then((resolvedProdId) => {
+            if (resolvedProdId) {
+              setSelectedProductId((prev) => prev || Number(resolvedProdId));
+            }
+          })
+          .catch(() => null);
+      }
+
+      const visitKey = `visited_stream_${streamId}`;
+      if (!sessionStorage.getItem(visitKey)) {
+        sessionStorage.setItem(visitKey, '1');
+        productsService
+          .recordStreamVisit(streamId)
+          .then((streamData) => {
+            if (streamData?.product) {
+              setSelectedProductId((prev) => prev || Number(streamData.product));
+            }
+          })
+          .catch(() => null);
+      }
+    }
+  }, [currentRoute]);
 
   useEffect(() => {
     const handleLocationChange = () => {
@@ -313,7 +374,10 @@ function AppContent() {
   return (
     <div className="min-h-screen bg-[#f4f7f9] flex flex-col">
       <Header
-        onLogoClick={() => setSelectedProductId(null)}
+        onLogoClick={() => {
+          setSelectedProductId(null);
+          navigateTo('/');
+        }}
         onNavigate={(path) => navigateTo(path)}
       />
 
@@ -321,13 +385,22 @@ function AppContent() {
         {selectedProductId ? (
           <ProductDetailPage
             productId={selectedProductId}
-            onBack={() => setSelectedProductId(null)}
-            onSelectProduct={(id) => setSelectedProductId(id)}
+            onBack={() => {
+              setSelectedProductId(null);
+              navigateTo('/');
+            }}
+            onSelectProduct={(id) => {
+              setSelectedProductId(id);
+              window.history.pushState({}, '', `/product/${id}${window.location.search}`);
+            }}
             onOrderSuccess={() => {}}
           />
         ) : (
           <VitrinaView
-            onSelectProduct={(id) => setSelectedProductId(id)}
+            onSelectProduct={(id) => {
+              setSelectedProductId(id);
+              window.history.pushState({}, '', `/product/${id}${window.location.search}`);
+            }}
             onOrderPlaced={() => {}}
           />
         )}

@@ -72,10 +72,17 @@ export default function AffiliatePaymentSection({ showForm = true }) {
     fetchAll();
   }, [statusFilter]);
 
+  const computedPending = requests
+    .filter((r) => r.status === 'pending')
+    .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  const computedPaid = requests
+    .filter((r) => r.status === 'paid')
+    .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+
   const availableBalance = Number(finances.main_balance ?? finances.main_balances ?? 0);
   const holdBalance = Number(finances.hold_balance ?? 0);
-  const paidAmount = Number(finances.paid_amount ?? 0);
-  const pendingPayouts = Number(finances.pending_payouts ?? 0);
+  const paidAmount = Number(finances.paid_amount || computedPaid || 0);
+  const pendingPayouts = Number(finances.pending_payouts || computedPending || 0);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -94,7 +101,7 @@ export default function AffiliatePaymentSection({ showForm = true }) {
       return;
     }
 
-    if (numAmount > availableBalance) {
+    if (availableBalance > 0 && numAmount > availableBalance) {
       setFormError(`So'ralayotgan summa mavjud balansdan ($${availableBalance.toLocaleString()}) katta bo'lmasligi kerak!`);
       return;
     }
@@ -113,12 +120,6 @@ export default function AffiliatePaymentSection({ showForm = true }) {
       fetchAll();
     } catch (err) {
       console.error(err);
-      if (err.response?.status === 404) {
-        setFormError(
-          "Backendda to'lovlar URL manzili (/api/users/payments/) topilmadi (404). Backend config/urls.py ga users.urls ulanganini tekshiring."
-        );
-        return;
-      }
       const data = err.response?.data;
       if (typeof data === 'object' && data !== null) {
         const msg =

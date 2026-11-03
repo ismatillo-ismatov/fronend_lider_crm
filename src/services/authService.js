@@ -3,7 +3,9 @@ import { usersService } from './usersService.js';
 import {
   clearAllAuthStorage,
   decodeJwtPayload,
-  saveSessionCredentials,
+  getAuthItem,
+  saveTabSession,
+  setAuthItem,
 } from '../utils/authStorage.js';
 
 export function normalizeRole(role, username = '', isSuperuser = false) {
@@ -242,21 +244,24 @@ export const authService = {
           throw passErr;
         }
 
-        const bridgeAccess =
-          localStorage.getItem('backend_bridge_access_token') ||
-          `approved_local_token_${localUser.id || Date.now()}`;
+        const localToken = `approved_local_token_${localUser.id || Date.now()}`;
         const resolvedRole =
           normalizeRole(localUser.role, cleanUsername) ||
           inferRoleFromUsername(cleanUsername);
+        const resolvedUser = localUser.username || cleanUsername;
 
-        localStorage.setItem('access_token', bridgeAccess);
-        localStorage.setItem('username', localUser.username || cleanUsername);
-        localStorage.setItem('user_role', resolvedRole);
-        localStorage.setItem('is_approved_local_session', 'true');
+        saveTabSession({
+          accessToken: localToken,
+          refreshToken: '',
+          username: resolvedUser,
+          role: resolvedRole,
+          isLocalSession: true,
+          password,
+        });
 
         return {
-          access: bridgeAccess,
-          username: localUser.username || cleanUsername,
+          access: localToken,
+          username: resolvedUser,
           role: resolvedRole,
           approval_status: 'approved',
         };
@@ -317,19 +322,17 @@ export const authService = {
       jwtClaims?.role;
 
     const finalToken = accessToken || `session_${Date.now()}`;
-    localStorage.setItem('access_token', finalToken);
-    if (accessToken) {
-      localStorage.setItem('backend_bridge_access_token', accessToken);
-    }
-    if (refreshToken) {
-      localStorage.setItem('refresh_token', refreshToken);
-      localStorage.setItem('backend_bridge_refresh_token', refreshToken);
-    }
-    localStorage.setItem('username', cleanUsername);
-    localStorage.removeItem('is_approved_local_session');
-    saveSessionCredentials(cleanUsername, password);
 
-    // Agar backendda /api/users/me/ mavjud bo'lsa va token javobida role bo'lmasa
+    // Vaqtincha tokenni saqlab, agar /api/users/me/ mavjud bo'lsa tekshiramiz
+    saveTabSession({
+      accessToken: finalToken,
+      refreshToken: refreshToken || '',
+      username: cleanUsername,
+      role: 'operator',
+      isLocalSession: false,
+      password,
+    });
+
     if (!explicitRole && !isSuperuserFlag && accessToken) {
       try {
         const meRes = await api.get('/api/users/me/');
@@ -353,7 +356,14 @@ export const authService = {
       localUser,
     });
 
-    localStorage.setItem('user_role', resolvedRole);
+    saveTabSession({
+      accessToken: finalToken,
+      refreshToken: refreshToken || '',
+      username: cleanUsername,
+      role: resolvedRole,
+      isLocalSession: false,
+      password,
+    });
 
     return {
       ...data,
@@ -377,23 +387,18 @@ export const authService = {
   },
 
   getStoredUser: () => {
-    const token =
-      localStorage.getItem('access_token') ||
-      localStorage.getItem('backend_bridge_access_token');
-    const username = localStorage.getItem('username');
+    const token = getAuthItem('access_token');
+    const username = getAuthItem('username');
     if (!token || !username) {
       return null;
     }
-    if (!localStorage.getItem('access_token')) {
-      localStorage.setItem('access_token', token);
-    }
 
     const isLocalSession =
-      localStorage.getItem('is_approved_local_session') === 'true' ||
+      getAuthItem('is_approved_local_session') === 'true' ||
       token.startsWith('approved_local_token_');
     const localUser = usersService.findLocalUserByUsername(username);
     const jwtClaims = !isLocalSession ? decodeJwtPayload(token) : null;
-    const storedRole = localStorage.getItem('user_role');
+    const storedRole = getAuthItem('user_role');
     const normalizedStoredRole = normalizeRole(storedRole, username);
     const nonAdminKeyword = detectNonAdminKeywordRole(username);
     const localNormalized = localUser?.role ? normalizeRole(localUser.role, username) : null;
@@ -423,7 +428,7 @@ export const authService = {
     }
 
     if (role !== storedRole) {
-      localStorage.setItem('user_role', role);
+      setAuthItem('user_role', role);
     }
     return { username, token, role };
   },

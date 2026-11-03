@@ -7,6 +7,7 @@ import LiderShopDashboard from './LiderShopDashboard';
 import AdminLogin from './AdminLogin';
 import CrmDashboard from '../crm/CrmDashboard';
 import ProductsAdminSection from './sections/ProductsAdminSection';
+import StreamsAdminSection from './sections/StreamsAdminSection';
 import AffiliatePaymentSection from './sections/AffiliatePaymentSection';
 import GlobalAuditHistory from '../crm/GlobalAuditHistory';
 import GenericAdminSection from './sections/GenericAdminSection';
@@ -26,7 +27,7 @@ export default function SecondAdminLayout({ onGoToStore, onGoToAdmin, onSelectPr
 
   const handleTileSelect = (statusId) => {
     setSelectedStatusFilter(statusId || 'all');
-    setActiveMenu('orders_view');
+    setActiveMenu('new_orders');
   };
 
   return (
@@ -35,8 +36,8 @@ export default function SecondAdminLayout({ onGoToStore, onGoToAdmin, onSelectPr
         activeMenu={activeMenu}
         setActiveMenu={(menu) => {
           if (menu === 'new_orders') {
-            setSelectedStatusFilter('new');
-            setActiveMenu('orders_view');
+            setSelectedStatusFilter('all');
+            setActiveMenu('new_orders');
             return;
           }
           setActiveMenu(menu);
@@ -58,12 +59,19 @@ export default function SecondAdminLayout({ onGoToStore, onGoToAdmin, onSelectPr
             <LiderShopDashboard onSelectStatus={handleTileSelect} />
           )}
 
-          {activeMenu === 'orders_view' && (
+          {(activeMenu === 'new_orders' || activeMenu === 'orders_view') && (
             <CrmDashboard initialTab={selectedStatusFilter} />
           )}
 
           {activeMenu === 'offers' && (
             <ProductsAdminSection
+              onSelectProduct={(id) => onSelectProduct && onSelectProduct(id)}
+              onGoToStreams={() => setActiveMenu('streams')}
+            />
+          )}
+
+          {activeMenu === 'streams' && (
+            <StreamsAdminSection
               onSelectProduct={(id) => onSelectProduct && onSelectProduct(id)}
             />
           )}
@@ -92,15 +100,17 @@ export default function SecondAdminLayout({ onGoToStore, onGoToAdmin, onSelectPr
                 rel="noreferrer"
                 className="inline-flex items-center space-x-2 px-6 py-3 bg-emerald-600 hover:bg-slate-900 text-white font-bold text-xs rounded-2xl shadow-lg shadow-emerald-600/20 transition"
               >
-                <span>API Endpointni ko'rish</span>
+                <span>API Endpointni ko&apos;rish</span>
               </a>
             </div>
           )}
 
           {![
             'dashboard',
+            'new_orders',
             'orders_view',
             'offers',
+            'streams',
             'payment',
             'balance_history',
             'statistics',
