@@ -3,6 +3,7 @@ import {
   getAuthItem,
   getBridgeAccessToken,
   getBridgeRefreshToken,
+  getBridgeSessionCredentials,
   getSessionCredentials,
   isJwtExpired,
   updateTabTokens,
@@ -99,55 +100,53 @@ async function performTokenRefresh() {
   }
 
   // 2-qadam: Agar backendning qisqa muddatli refresh tokeni ham eskirgan bo'lsa,
-  // shu tabning aktiv sessiya ma'lumotlari orqali orqa fonda jim (silent) yangi JWT juftligini olamiz
-  if (!isLocal) {
-    const creds = getSessionCredentials();
-    const activeUsername = getAuthItem('username');
-    if (
-      creds?.u &&
-      creds?.p &&
-      (!activeUsername || creds.u.toLowerCase() === activeUsername.toLowerCase())
-    ) {
-      const loginEndpoints = ['/api/token/', '/api/users/login/'];
-      for (const loginUrl of loginEndpoints) {
-        try {
-          const res = await publicApi.post(loginUrl, {
-            username: creds.u,
-            password: creds.p,
-          });
-          const data = res.data || {};
-          const newAccess =
-            data.access ||
-            data.token ||
-            data.access_token ||
-            data.tokens?.access;
-          const newRefresh =
-            data.refresh ||
-            data.refresh_token ||
-            data.tokens?.refresh;
+  // aktiv yoki bridge sessiya ma'lumotlari orqali orqa fonda jim (silent) yangi JWT juftligini olamiz
+  const creds = !isLocal ? getSessionCredentials() : getBridgeSessionCredentials();
+  const activeUsername = getAuthItem('username');
+  if (
+    creds?.u &&
+    creds?.p &&
+    (isLocal || !activeUsername || creds.u.toLowerCase() === activeUsername.toLowerCase())
+  ) {
+    const loginEndpoints = ['/api/token/', '/api/users/login/'];
+    for (const loginUrl of loginEndpoints) {
+      try {
+        const res = await publicApi.post(loginUrl, {
+          username: creds.u,
+          password: creds.p,
+        });
+        const data = res.data || {};
+        const newAccess =
+          data.access ||
+          data.token ||
+          data.access_token ||
+          data.tokens?.access;
+        const newRefresh =
+          data.refresh ||
+          data.refresh_token ||
+          data.tokens?.refresh;
 
-          if (newAccess) {
-            updateTabTokens({
-              accessToken: newAccess,
-              refreshToken: newRefresh,
-              isLocal: false,
-            });
-            if (typeof window !== 'undefined') {
-              window.dispatchEvent(
-                new CustomEvent('auth:token-refreshed', {
-                  detail: { access: newAccess },
-                })
-              );
-            }
-            return newAccess;
+        if (newAccess) {
+          updateTabTokens({
+            accessToken: newAccess,
+            refreshToken: newRefresh,
+            isLocal,
+          });
+          if (typeof window !== 'undefined' && !isLocal) {
+            window.dispatchEvent(
+              new CustomEvent('auth:token-refreshed', {
+                detail: { access: newAccess },
+              })
+            );
           }
-        } catch (err) {
-          lastError = err;
-          if (err.response?.status === 404 || err.response?.status === 405) {
-            continue;
-          }
-          break;
+          return newAccess;
         }
+      } catch (err) {
+        lastError = err;
+        if (err.response?.status === 404 || err.response?.status === 405) {
+          continue;
+        }
+        break;
       }
     }
   }
@@ -179,7 +178,16 @@ api.interceptors.request.use(
       (token && token.startsWith('approved_local_token_'));
 
     if (isLocal) {
-      token = bridgeToken && !isJwtExpired(bridgeToken, 5) ? bridgeToken : null;
+      if (bridgeToken && !isJwtExpired(bridgeToken, 5)) {
+        token = bridgeToken;
+      } else {
+        try {
+          const freshBridge = await ensureFreshAccessToken();
+          token = freshBridge || null;
+        } catch {
+          token = null;
+        }
+      }
     } else if (
       token &&
       !token.startsWith('session_') &&

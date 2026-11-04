@@ -58,21 +58,18 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
   const [selectedOrderForStatus, setSelectedOrderForStatus] = useState(null);
   const [selectedOrderForHistory, setSelectedOrderForHistory] = useState(null);
 
-  const fetchQueue = async () => {
+  const fetchQueue = async (silent = false) => {
     if (!isAuthenticated) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
     try {
-      const data = await ordersService.getOrders({
-        status: activeStatus !== 'all' ? activeStatus : undefined,
-        search: searchQuery || undefined,
-      });
+      const data = await ordersService.getOrders();
       setOrders(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error(err);
       setError('Buyurtmalar navbatini yuklashda xatolik yuz berdi.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -80,20 +77,72 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
     if (isAuthenticated) {
       fetchQueue();
     }
-  }, [isAuthenticated, activeStatus, user?.token]);
+  }, [isAuthenticated, user?.token]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    const handleSync = () => fetchQueue(true);
+    window.addEventListener('orders:updated', handleSync);
+    window.addEventListener('storage', handleSync);
+    window.addEventListener('focus', handleSync);
+    return () => {
+      window.removeEventListener('orders:updated', handleSync);
+      window.removeEventListener('storage', handleSync);
+      window.removeEventListener('focus', handleSync);
+    };
+  }, [isAuthenticated]);
 
   if (!isAuthenticated) {
     return <AdminLogin onGoToStore={onGoToStore} />;
   }
 
+  const normalizeStatus = (st) => {
+    const s = String(st || '').trim().toLowerCase();
+    if (s === 'callback') return 'calback';
+    return s;
+  };
+
   const quickChangeStatus = async (orderId, newStatus) => {
     try {
+      setOrders((prev) =>
+        prev.map((o) =>
+          String(o.pk || o.id) === String(orderId) ? { ...o, status: newStatus } : o
+        )
+      );
       await ordersService.updateOrder(orderId, { status: newStatus });
-      fetchQueue();
+      fetchQueue(true);
     } catch (err) {
       console.error(err);
       alert("Holatni o'zgartirishda xatolik yuz berdi.");
     }
+  };
+
+  const courierAllowedStatuses = new Set([
+    'ready',
+    'delivering',
+    'delivered',
+    'later',
+    'returned',
+  ]);
+
+  const workspaceOrders =
+    workspaceMode === 'courier'
+      ? orders.filter((o) => courierAllowedStatuses.has(normalizeStatus(o.status)))
+      : orders;
+
+  const countForTab = (tabId) => {
+    if (tabId === 'all') {
+      if (workspaceMode === 'courier') {
+        // Kuryer "Barchasi (Aktiv)" tabida faqat topshirilishi kerak bo'lgan aktiv buyurtmalarni ko'radi
+        return workspaceOrders.filter(
+          (o) => normalizeStatus(o.status) !== 'delivered' && normalizeStatus(o.status) !== 'returned'
+        ).length;
+      }
+      return workspaceOrders.length;
+    }
+    return workspaceOrders.filter(
+      (o) => normalizeStatus(o.status) === normalizeStatus(tabId)
+    ).length;
   };
 
   const operatorTabs = [
@@ -108,14 +157,97 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
   ];
 
   const courierTabs = [
-    { id: 'all', label: 'Barchasi' },
+    { id: 'all', label: 'Aktiv paketlar' },
     { id: 'ready', label: 'Olishga tayyor' },
     { id: 'delivering', label: "Yo'lda (Yetkazilmoqda)" },
+    { id: 'later', label: 'Keyin oladi' },
     { id: 'delivered', label: 'Topshirilgan' },
     { id: 'returned', label: 'Qaytib kelgan' },
   ];
 
+  const operatorQuickButtons = [
+    {
+      status: 'ready',
+      label: 'Dostafkaga tayyor',
+      className:
+        'py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition cursor-pointer',
+    },
+    {
+      status: 'calback',
+      label: 'Qayta aloqa',
+      className:
+        'py-2 px-3 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 font-bold text-xs rounded-xl border border-cyan-200 transition cursor-pointer',
+    },
+    {
+      status: 'hold',
+      label: 'Hold',
+      className:
+        'py-2 px-3 bg-orange-50 hover:bg-orange-100 text-orange-800 font-bold text-xs rounded-xl border border-orange-200 transition cursor-pointer',
+    },
+    {
+      status: 'canceled',
+      label: 'Bekor qilish',
+      className:
+        'py-2 px-3 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs rounded-xl border border-rose-200 transition cursor-pointer',
+    },
+  ];
+
+  const courierQuickButtons = [
+    {
+      status: 'delivering',
+      label: "Yo'lga chiqdim",
+      className:
+        'py-2 px-3 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl transition cursor-pointer',
+    },
+    {
+      status: 'delivered',
+      label: 'Topshirdim',
+      className:
+        'py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition cursor-pointer',
+    },
+    {
+      status: 'later',
+      label: 'Keyin oladi',
+      className:
+        'py-2 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold text-xs rounded-xl border border-indigo-200 transition cursor-pointer',
+    },
+    {
+      status: 'returned',
+      label: 'Qaytarildi',
+      className:
+        'py-2 px-3 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs rounded-xl border border-red-200 transition cursor-pointer',
+    },
+  ];
+
   const currentTabs = workspaceMode === 'operator' ? operatorTabs : courierTabs;
+
+  const displayedOrders = workspaceOrders.filter((order) => {
+    const st = normalizeStatus(order.status);
+    if (activeStatus === 'all') {
+      if (workspaceMode === 'courier') {
+        return st !== 'delivered' && st !== 'returned';
+      }
+      return true;
+    }
+    if (st !== normalizeStatus(activeStatus)) {
+      return false;
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      const matchName = order.customer_name?.toLowerCase().includes(q);
+      const matchPhone = order.customer_phone?.toLowerCase().includes(q);
+      const matchId = String(order.pk || order.id || '').includes(q);
+      if (!matchName && !matchPhone && !matchId) return false;
+    }
+    return true;
+  }).filter((order) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.trim().toLowerCase();
+    const matchName = order.customer_name?.toLowerCase().includes(q);
+    const matchPhone = order.customer_phone?.toLowerCase().includes(q);
+    const matchId = String(order.pk || order.id || '').includes(q);
+    return matchName || matchPhone || matchId;
+  });
 
   return (
     <div className="min-h-screen bg-[#f4f7f9] flex flex-col">
@@ -252,7 +384,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  {t.label}
+                  {t.label} ({countForTab(t.id)})
                 </button>
               ))}
             </div>
@@ -270,7 +402,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                 />
               </div>
               <button
-                onClick={fetchQueue}
+                onClick={() => fetchQueue()}
                 className="p-2.5 bg-slate-900 hover:bg-emerald-600 text-white rounded-xl transition cursor-pointer"
                 title="Yangilash"
               >
@@ -291,7 +423,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
             <AlertCircle className="w-8 h-8 text-red-600 mx-auto" />
             <p className="text-sm font-bold text-red-800">{error}</p>
           </div>
-        ) : orders.length === 0 ? (
+        ) : displayedOrders.length === 0 ? (
           <div className="py-16 text-center bg-white rounded-3xl border border-slate-200/80 p-8 space-y-2">
             <Package className="w-10 h-10 text-slate-300 mx-auto" />
             <h4 className="text-base font-extrabold text-slate-800">Navbatda buyurtmalar yo'q</h4>
@@ -301,7 +433,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {orders.map((order) => {
+            {displayedOrders.map((order) => {
               const id = order.pk || order.id;
               const statusConf = STATUS_CONFIG[order.status] || {
                 label: order.status,
@@ -310,6 +442,19 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                 border: 'border-slate-200',
                 dot: 'bg-slate-400',
               };
+              const currentOrderStatus = normalizeStatus(order.status);
+              const activeTabStatus = normalizeStatus(activeStatus);
+              const isCompletedOrder =
+                currentOrderStatus === 'delivered' || currentOrderStatus === 'archived';
+              const baseButtons =
+                workspaceMode === 'operator' ? operatorQuickButtons : courierQuickButtons;
+              const visibleButtons = isCompletedOrder
+                ? []
+                : baseButtons.filter(
+                    (btn) =>
+                      normalizeStatus(btn.status) !== currentOrderStatus &&
+                      (activeStatus === 'all' || normalizeStatus(btn.status) !== activeTabStatus)
+                  );
 
               return (
                 <div
@@ -364,68 +509,26 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
 
                   {/* Quick One-Click Status Actions for Operator or Courier */}
                   <div className="pt-2 border-t border-slate-100 space-y-2">
-                    {workspaceMode === 'operator' ? (
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => quickChangeStatus(id, 'ready')}
-                          className="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition cursor-pointer"
-                        >
-                          Dostafkaga tayyor
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => quickChangeStatus(id, 'calback')}
-                          className="py-2 px-3 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 font-bold text-xs rounded-xl border border-cyan-200 transition cursor-pointer"
-                        >
-                          Qayta aloqa
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => quickChangeStatus(id, 'hold')}
-                          className="py-2 px-3 bg-orange-50 hover:bg-orange-100 text-orange-800 font-bold text-xs rounded-xl border border-orange-200 transition cursor-pointer"
-                        >
-                          Hold
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => quickChangeStatus(id, 'canceled')}
-                          className="py-2 px-3 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs rounded-xl border border-rose-200 transition cursor-pointer"
-                        >
-                          Bekor qilish
-                        </button>
+                    {isCompletedOrder ? (
+                      <div className="py-2 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold flex items-center justify-center space-x-1.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        <span>Mijozga topshirilgan</span>
                       </div>
                     ) : (
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => quickChangeStatus(id, 'delivering')}
-                          className="py-2 px-3 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl transition cursor-pointer"
-                        >
-                          Yo'lga chiqdim
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => quickChangeStatus(id, 'delivered')}
-                          className="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition cursor-pointer"
-                        >
-                          Topshirdim
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => quickChangeStatus(id, 'later')}
-                          className="py-2 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold text-xs rounded-xl border border-indigo-200 transition cursor-pointer"
-                        >
-                          Keyin oladi
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => quickChangeStatus(id, 'returned')}
-                          className="py-2 px-3 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs rounded-xl border border-red-200 transition cursor-pointer"
-                        >
-                          Qaytarildi
-                        </button>
-                      </div>
+                      visibleButtons.length > 0 && (
+                        <div className="grid grid-cols-2 gap-2">
+                          {visibleButtons.map((btn) => (
+                            <button
+                              key={btn.status}
+                              type="button"
+                              onClick={() => quickChangeStatus(id, btn.status)}
+                              className={btn.className}
+                            >
+                              {btn.label}
+                            </button>
+                          ))}
+                        </div>
+                      )
                     )}
 
                     <div className="flex items-center justify-between pt-1">

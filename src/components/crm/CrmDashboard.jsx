@@ -4,7 +4,7 @@ import { ordersService } from '../../services/ordersService';
 import OrderStatusModal from './OrderStatusModal';
 import OrderHistoryModal from './OrderHistoryModal';
 import GlobalAuditHistory from './GlobalAuditHistory';
-import { STATUS_CONFIG } from '../../utils/orderStatusConfig';
+import { STATUS_CONFIG, STATUS_OPTIONS } from '../../utils/orderStatusConfig';
 import {
   Truck,
   Search,
@@ -44,9 +44,9 @@ export default function CrmDashboard({ initialTab = 'all' }) {
   const [selectedOrderForHistory, setSelectedOrderForHistory] = useState(null);
   const [dashboardData, setDashboardData] = useState(null);
 
-  const fetchOrders = async () => {
+  const fetchOrders = async (silent = false) => {
     if (!isAuthenticated) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const [ordersData, dashData] = await Promise.all([
@@ -71,7 +71,7 @@ export default function CrmDashboard({ initialTab = 'all' }) {
         setError('Buyurtmalarni yuklashda xatolik yuz berdi. Backend serverni tekshiring.');
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -80,6 +80,19 @@ export default function CrmDashboard({ initialTab = 'all' }) {
       fetchOrders();
     }
   }, [isAuthenticated, user?.token, fromDate, toDate]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    const handleSync = () => fetchOrders(true);
+    window.addEventListener('orders:updated', handleSync);
+    window.addEventListener('storage', handleSync);
+    window.addEventListener('focus', handleSync);
+    return () => {
+      window.removeEventListener('orders:updated', handleSync);
+      window.removeEventListener('storage', handleSync);
+      window.removeEventListener('focus', handleSync);
+    };
+  }, [isAuthenticated, fromDate, toDate]);
 
   if (!isAuthenticated) {
     return (
@@ -106,30 +119,81 @@ export default function CrmDashboard({ initialTab = 'all' }) {
     );
   }
 
-  const stats = dashboardData?.statistics || {};
-  const finances = dashboardData?.finances || {};
+  const normalizeStatus = (st) => {
+    const s = String(st || '').trim().toLowerCase();
+    if (s === 'callback') return 'calback';
+    return s;
+  };
 
-  const countByStatus = (st) => orders.filter((o) => o.status === st).length;
+  const handleQuickStatusUpdate = async (orderId, newStatus) => {
+    try {
+      setOrders((prev) =>
+        prev.map((o) =>
+          String(o.pk || o.id) === String(orderId) ? { ...o, status: newStatus } : o
+        )
+      );
+      await ordersService.updateOrder(orderId, { status: newStatus });
+      fetchOrders(true);
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
-  const totalCount = stats.total_orders ?? orders.length;
-  const newCount = stats.new_orders ?? countByStatus('new');
-  const acceptedCount = stats.accepted_orders ?? countByStatus('accepted');
-  const readyCount = stats.ready_orders ?? countByStatus('ready');
-  const deliveringCount = (stats.delivering_orders ?? stats.deliveriting_orders) ?? countByStatus('delivering');
-  const deliveredCount = stats.delivered_orders ?? countByStatus('delivered');
-  const laterCount = stats.later_orders ?? countByStatus('later');
-  const holdCount = stats.hold_orders ?? countByStatus('hold');
-  const callbackCount = stats.callback_orders ?? countByStatus('callback');
-  const archivedCount = stats.archived_orders ?? countByStatus('archived');
-  const returnedCount = stats.returned_orders ?? countByStatus('returned');
-  const canceledCount = stats.canceled_orders ?? countByStatus('canceled');
+  const countByStatus = (st) =>
+    orders.filter((o) => normalizeStatus(o.status) === normalizeStatus(st)).length;
 
-  const mainBalance = Number(finances.main_balance ?? finances.main_balances ?? 0);
-  const holdBalance = Number(finances.hold_balance ?? 0);
-  const totalSum = orders.reduce((sum, o) => sum + (parseFloat(o.price) || 0), 0);
+  const totalCount = orders.length;
+  const newCount = countByStatus('new');
+  const acceptedCount = countByStatus('accepted');
+  const readyCount = countByStatus('ready');
+  const deliveringCount = countByStatus('delivering');
+  const deliveredCount = countByStatus('delivered');
+  const laterCount = countByStatus('later');
+  const holdCount = countByStatus('hold');
+  const callbackCount = countByStatus('calback');
+  const archivedCount = countByStatus('archived');
+  const returnedCount = countByStatus('returned');
+  const canceledCount = countByStatus('canceled');
+
+  const holdActiveStatuses = new Set([
+    'new',
+    'accepted',
+    'ready',
+    'delivering',
+    'later',
+    'hold',
+    'calback',
+  ]);
+
+  const deliveredOrders = orders.filter(
+    (o) => normalizeStatus(o.status) === 'delivered' || normalizeStatus(o.status) === 'archived'
+  );
+  const holdActiveOrders = orders.filter((o) =>
+    holdActiveStatuses.has(normalizeStatus(o.status))
+  );
+
+  const deliveredSum = deliveredOrders.reduce(
+    (sum, o) => sum + (parseFloat(o.price) || 0),
+    0
+  );
+  const holdBalance = holdActiveOrders.reduce(
+    (sum, o) => sum + (parseFloat(o.price) || 0),
+    0
+  );
+  const allOrdersSum = orders
+    .filter((o) => {
+      const st = normalizeStatus(o.status);
+      return st !== 'canceled' && st !== 'returned';
+    })
+    .reduce((sum, o) => sum + (parseFloat(o.price) || 0), 0);
+
+  const mainBalance = deliveredSum;
+  const totalSum = deliveredSum;
 
   const filteredOrders = orders.filter((order) => {
-    const matchesTab = activeStatusTab === 'all' || order.status === activeStatusTab;
+    const matchesTab =
+      activeStatusTab === 'all' ||
+      normalizeStatus(order.status) === normalizeStatus(activeStatusTab);
     const query = searchQuery.toLowerCase();
     const matchesSearch =
       !searchQuery ||
@@ -149,7 +213,7 @@ export default function CrmDashboard({ initialTab = 'all' }) {
     { id: 'delivered', label: 'Yetkazib berilgan', count: deliveredCount },
     { id: 'later', label: 'Keyin oladi', count: laterCount },
     { id: 'hold', label: 'Hold', count: holdCount },
-    { id: 'callback', label: 'Qayta aloqa', count: callbackCount },
+    { id: 'calback', label: 'Qayta aloqa', count: callbackCount },
     { id: 'archived', label: 'Arxiv', count: archivedCount },
     { id: 'returned', label: 'Qaytib kelgan', count: returnedCount },
     { id: 'canceled', label: 'Bekor qilingan', count: canceledCount },
@@ -197,7 +261,7 @@ export default function CrmDashboard({ initialTab = 'all' }) {
           </div>
 
           <button
-            onClick={fetchOrders}
+            onClick={() => fetchOrders()}
             className="flex items-center space-x-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-2xl transition cursor-pointer shadow-lg shadow-emerald-600/20"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -214,7 +278,9 @@ export default function CrmDashboard({ initialTab = 'all' }) {
               Asosiy Balans (Delivered + Archived)
             </span>
             <p className="text-3xl font-black">${mainBalance.toLocaleString()}</p>
-            <p className="text-[11px] text-emerald-100/80">Tasdiqlangan ulush</p>
+            <p className="text-[11px] text-emerald-100/80">
+              {deliveredOrders.length} ta topshirilgan buyurtma
+            </p>
           </div>
           <div className="w-12 h-12 bg-white/15 rounded-2xl flex items-center justify-center">
             <Wallet className="w-6 h-6 text-white" />
@@ -227,7 +293,9 @@ export default function CrmDashboard({ initialTab = 'all' }) {
               Hold Balans (Jarayonda)
             </span>
             <p className="text-3xl font-black">${holdBalance.toLocaleString()}</p>
-            <p className="text-[11px] text-slate-400">7 ta aktiv statusdagi buyurtmalar</p>
+            <p className="text-[11px] text-slate-400">
+              {holdActiveOrders.length} ta aktiv jarayondagi buyurtma
+            </p>
           </div>
           <div className="w-12 h-12 bg-amber-400/15 text-amber-400 rounded-2xl flex items-center justify-center border border-amber-400/20">
             <Banknote className="w-6 h-6" />
@@ -237,10 +305,12 @@ export default function CrmDashboard({ initialTab = 'all' }) {
         <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs flex items-center justify-between">
           <div className="space-y-1">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-              Jami Aylanma
+              Jami Aylanma (Topshirilgan)
             </span>
             <p className="text-3xl font-black text-slate-900">${totalSum.toLocaleString()}</p>
-            <p className="text-[11px] text-slate-500">{totalCount} ta buyurtma qiymati</p>
+            <p className="text-[11px] text-slate-500">
+              Umumiy ({totalCount} ta): ${allOrdersSum.toLocaleString()}
+            </p>
           </div>
           <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center border border-emerald-200">
             <DollarSign className="w-6 h-6" />
@@ -338,13 +408,16 @@ export default function CrmDashboard({ initialTab = 'all' }) {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredOrders.map((order) => {
-                  const statusConf = STATUS_CONFIG[order.status] || {
-                    label: order.status,
-                    bg: 'bg-slate-100',
-                    text: 'text-slate-700',
-                    border: 'border-slate-200',
-                    dot: 'bg-slate-400',
-                  };
+                  const normalizedOrderStatus = normalizeStatus(order.status);
+                  const statusConf =
+                    STATUS_CONFIG[normalizedOrderStatus] ||
+                    STATUS_CONFIG[order.status] || {
+                      label: order.status,
+                      bg: 'bg-slate-100',
+                      text: 'text-slate-700',
+                      border: 'border-slate-200',
+                      dot: 'bg-slate-400',
+                    };
                   const dateStr = order.created_at
                     ? new Date(order.created_at).toLocaleDateString()
                     : 'N/A';
@@ -391,12 +464,27 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                       </td>
 
                       <td className="px-5 py-4">
-                        <span
-                          className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${statusConf.bg} ${statusConf.text} ${statusConf.border}`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${statusConf.dot}`} />
-                          <span>{statusConf.label}</span>
-                        </span>
+                        <div className="flex flex-col items-start gap-1.5">
+                          <span
+                            className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${statusConf.bg} ${statusConf.text} ${statusConf.border}`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${statusConf.dot}`} />
+                            <span>{statusConf.label}</span>
+                          </span>
+                          <select
+                            value={normalizedOrderStatus}
+                            onChange={(e) =>
+                              handleQuickStatusUpdate(order.pk || order.id, e.target.value)
+                            }
+                            className="text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 focus:outline-hidden focus:border-emerald-500 cursor-pointer"
+                          >
+                            {STATUS_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </td>
 
                       <td className="px-5 py-4 text-slate-600 space-y-1">

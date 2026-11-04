@@ -3,8 +3,20 @@ import { ordersService } from '../../services/ordersService';
 import { STATUS_OPTIONS } from '../../utils/orderStatusConfig';
 import { X, AlertCircle, Loader2 } from 'lucide-react';
 
+const normalizeStatus = (st) => {
+  const s = String(st || '').trim().toLowerCase();
+  if (s === 'callback') return 'calback';
+  return s;
+};
+
 export default function OrderStatusModal({ order, onClose, onUpdated }) {
-  const [status, setStatus] = useState(order?.status || 'new');
+  const currentNormalized = normalizeStatus(order?.status);
+  const availableOptions = STATUS_OPTIONS.filter(
+    (opt) => normalizeStatus(opt.value) !== currentNormalized
+  );
+  const [status, setStatus] = useState(
+    availableOptions[0]?.value || order?.status || 'new'
+  );
   const [courierId, setCourierId] = useState(order?.courier || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -75,7 +87,7 @@ export default function OrderStatusModal({ order, onClose, onUpdated }) {
               Yangi Holatni Tanlang (11 ta status)
             </label>
             <div className="grid grid-cols-2 gap-2">
-              {STATUS_OPTIONS.map((opt) => (
+              {availableOptions.map((opt) => (
                 <button
                   key={opt.value}
                   type="button"

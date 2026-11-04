@@ -1,42 +1,75 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Bike, Plus, Search, CheckCircle } from 'lucide-react';
 import UsersApprovalAdminSection from './UsersApprovalAdminSection';
+import { usersService } from '../../../services/usersService';
 
 export default function CouriersAdminSection({ orders = [], onSelectOrder }) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [registeredCouriers, setRegisteredCouriers] = useState([]);
 
-  const courierOrders = orders.filter((o) => o.courier);
+  useEffect(() => {
+    let mounted = true;
+    usersService
+      .getUsers({ role: 'courier' })
+      .then((list) => {
+        if (mounted && Array.isArray(list)) {
+          setRegisteredCouriers(list);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [orders]);
 
   const couriersMap = {};
-  courierOrders.forEach((o) => {
-    const id = o.courier;
-    if (!couriersMap[id]) {
-      couriersMap[id] = {
-        id,
-        name: `Kuryer #${id}`,
+
+  registeredCouriers.forEach((u) => {
+    const key = String(u.id || u.username);
+    couriersMap[key] = {
+      id: u.id || u.username,
+      username: String(u.username || '').toLowerCase(),
+      name: `${u.full_name || u.username} (@${u.username})`,
+      ordersCount: 0,
+      activeOrders: 0,
+      deliveredOrders: 0,
+    };
+  });
+
+  orders.forEach((o) => {
+    if (!o.courier && !o.courier_username) return;
+    const rawUsername = String(o.courier_username || '').toLowerCase();
+    const matchedEntry = Object.values(couriersMap).find(
+      (c) =>
+        (o.courier && String(c.id) === String(o.courier)) ||
+        (rawUsername && c.username === rawUsername)
+    );
+
+    const key = matchedEntry
+      ? String(matchedEntry.id)
+      : String(o.courier || o.courier_username);
+
+    if (!couriersMap[key]) {
+      couriersMap[key] = {
+        id: o.courier || o.courier_username,
+        username: rawUsername,
+        name: o.courier_username
+          ? `${o.courier_username} (Kuryer)`
+          : `Kuryer #${o.courier}`,
         ordersCount: 0,
         activeOrders: 0,
         deliveredOrders: 0,
       };
     }
-    couriersMap[id].ordersCount += 1;
-    if (o.status === 'delivering' || o.status === 'ready') {
-      couriersMap[id].activeOrders += 1;
+
+    couriersMap[key].ordersCount += 1;
+    if (o.status === 'delivering' || o.status === 'ready' || o.status === 'later') {
+      couriersMap[key].activeOrders += 1;
     }
-    if (o.status === 'archived') {
-      couriersMap[id].deliveredOrders += 1;
+    if (o.status === 'delivered' || o.status === 'archived') {
+      couriersMap[key].deliveredOrders += 1;
     }
   });
-
-  if (!couriersMap[3]) {
-    couriersMap[3] = {
-      id: 3,
-      name: 'Alisher (Kuryer)',
-      ordersCount: courierOrders.filter((o) => o.courier === 3).length,
-      activeOrders: courierOrders.filter((o) => o.courier === 3 && (o.status === 'delivering' || o.status === 'ready')).length,
-      deliveredOrders: courierOrders.filter((o) => o.courier === 3 && o.status === 'archived').length,
-    };
-  }
 
   const couriersList = Object.values(couriersMap).filter((c) =>
     c.name.toLowerCase().includes(searchQuery.toLowerCase()) || String(c.id).includes(searchQuery)

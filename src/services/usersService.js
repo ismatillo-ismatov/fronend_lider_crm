@@ -1,8 +1,21 @@
 import api from './api.js';
 
 const STORAGE_KEY = 'lider_crm_users_registry';
+const ROLE_SESSIONS_KEY = 'lider_crm_role_sessions';
 
 const DEFAULT_SEED_USERS = [
+  {
+    id: 100,
+    username: 'madina',
+    first_name: 'Madina',
+    last_name: 'Operator',
+    phone_number: '+998901112233',
+    role: 'operator',
+    region: 'Toshkent',
+    approval_status: 'approved',
+    is_active: true,
+    created_at: '2026-10-25T08:00:00Z',
+  },
   {
     id: 101,
     username: 'target_jamshid',
@@ -49,9 +62,46 @@ function getLocalRegistry() {
       return [...DEFAULT_SEED_USERS];
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [...DEFAULT_SEED_USERS];
+    if (!Array.isArray(parsed)) {
+      return [...DEFAULT_SEED_USERS];
+    }
+    // Default seed foydalanuvchilar (masalan madina, operator_malika) tushib qolmaganligini ta'minlaymiz
+    let changed = false;
+    const existingNames = new Set(
+      parsed.map((u) => (u.username || '').toLowerCase()).filter(Boolean)
+    );
+    DEFAULT_SEED_USERS.forEach((seed) => {
+      if (!existingNames.has(seed.username.toLowerCase())) {
+        parsed.push(seed);
+        changed = true;
+      }
+    });
+    if (changed) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+    }
+    return parsed;
   } catch {
     return [...DEFAULT_SEED_USERS];
+  }
+}
+
+function getActiveRoleSessionsUsers() {
+  try {
+    const raw = localStorage.getItem(ROLE_SESSIONS_KEY);
+    if (!raw) return [];
+    const map = JSON.parse(raw);
+    if (!map || typeof map !== 'object') return [];
+    return Object.values(map)
+      .filter((s) => s && s.username && s.user_role && s.user_role !== 'admin')
+      .map((s, idx) => ({
+        id: 200 + idx,
+        username: s.username,
+        role: s.user_role,
+        approval_status: 'approved',
+        is_active: true,
+      }));
+  } catch {
+    return [];
   }
 }
 
@@ -174,48 +224,49 @@ export const usersService = {
     }
 
     const localUsers = getLocalRegistry();
-    const localByUsername = new Map();
+    const sessionUsers = getActiveRoleSessionsUsers();
+    const mergedMap = new Map();
+
+    // 1. Local registry foydalanuvchilarini joylaymiz
     localUsers.forEach((lu) => {
-      if (lu.username) {
-        localByUsername.set(lu.username.toLowerCase(), lu);
+      const key = (lu.username || String(lu.id)).toLowerCase();
+      if (key) {
+        mergedMap.set(key, {
+          ...lu,
+          approval_status:
+            lu.approval_status || (lu.is_active === false ? 'pending' : 'approved'),
+        });
       }
     });
 
-    // Agar backenddan ro'yxat kelsa, ustuvor ravishda backend ro'yxatini qaytaramiz
+    // 2. Aktiv tab sessiyalardagi foydalanuvchilarni qo'shamiz
+    sessionUsers.forEach((su) => {
+      const key = (su.username || '').toLowerCase();
+      if (key && !mergedMap.has(key)) {
+        mergedMap.set(key, su);
+      }
+    });
+
+    // 3. Agar backenddan ro'yxat kelsa, ularni local ro'yxat bilan birlashtiramiz
     if (Array.isArray(backendUsers)) {
-      let result = backendUsers.map((u) => {
+      backendUsers.forEach((u) => {
         const key = (u.username || String(u.id)).toLowerCase();
-        const localMatch = localByUsername.get(key);
+        if (!key) return;
+        const localMatch = mergedMap.get(key);
         const resolvedStatus =
           u.approval_status ||
           localMatch?.approval_status ||
           (u.is_active === false ? 'pending' : 'approved');
 
-        return {
+        mergedMap.set(key, {
           ...localMatch,
           ...u,
           approval_status: resolvedStatus,
-        };
-      });
-
-      if (cleanParams.role) {
-        result = result.filter((u) => {
-          if (cleanParams.role === 'operator') {
-            return u.role === 'operator' || u.role === 'oprator';
-          }
-          return u.role === cleanParams.role;
         });
-      }
-
-      if (cleanParams.approval_status) {
-        result = result.filter((u) => u.approval_status === cleanParams.approval_status);
-      }
-
-      return result;
+      });
     }
 
-    // Fallback (agar backend /api/users/ 404 qaytarsa)
-    let result = [...localUsers];
+    let result = Array.from(mergedMap.values());
 
     if (cleanParams.role) {
       result = result.filter((u) => {
@@ -235,6 +286,91 @@ export const usersService = {
     }
 
     return result;
+  },
+
+  ensureUserInRegistry: (userObj = {}) => {
+    const uname = String(userObj.username || '').trim();
+    if (!uname) return;
+    const role = userObj.role || 'operator';
+    if (role === 'admin') return;
+
+    const registry = getLocalRegistry();
+    const idx = registry.findIndex(
+      (u) => u.username?.toLowerCase() === uname.toLowerCase()
+    );
+    if (idx >= 0) {
+      registry[idx] = {
+        ...registry[idx],
+        role: registry[idx].role || role,
+        approval_status: registry[idx].approval_status || 'approved',
+        is_active: registry[idx].is_active ?? true,
+      };
+    } else {
+      registry.push({
+        id: userObj.id || Date.now(),
+        username: uname,
+        first_name: userObj.first_name || uname,
+        last_name: userObj.last_name || '',
+        phone_number: userObj.phone_number || '',
+        role,
+        region: userObj.region || 'Toshkent',
+        approval_status: 'approved',
+        is_active: true,
+        created_at: new Date().toISOString(),
+      });
+    }
+    saveLocalRegistry(registry);
+  },
+
+  syncUsersFromOrders: (orders = []) => {
+    if (!Array.isArray(orders) || orders.length === 0) return;
+    const registry = getLocalRegistry();
+    let changed = false;
+    const byUsername = new Set(
+      registry.map((u) => (u.username || '').toLowerCase()).filter(Boolean)
+    );
+
+    orders.forEach((o) => {
+      const opUsername = o.operator_username || (o.operator ? `operator_${o.operator}` : null);
+      if (opUsername && !byUsername.has(String(opUsername).toLowerCase())) {
+        byUsername.add(String(opUsername).toLowerCase());
+        registry.push({
+          id: o.operator || Date.now() + Math.floor(Math.random() * 1000),
+          username: String(opUsername),
+          first_name: o.operator_username || `Operator #${o.operator}`,
+          last_name: '',
+          phone_number: '',
+          role: 'operator',
+          region: 'Toshkent',
+          approval_status: 'approved',
+          is_active: true,
+          created_at: o.created_at || new Date().toISOString(),
+        });
+        changed = true;
+      }
+
+      const courUsername = o.courier_username || (o.courier ? `kuryer_${o.courier}` : null);
+      if (courUsername && !byUsername.has(String(courUsername).toLowerCase())) {
+        byUsername.add(String(courUsername).toLowerCase());
+        registry.push({
+          id: o.courier || Date.now() + Math.floor(Math.random() * 1000),
+          username: String(courUsername),
+          first_name: o.courier_username || `Kuryer #${o.courier}`,
+          last_name: '',
+          phone_number: '',
+          role: 'courier',
+          region: 'Toshkent',
+          approval_status: 'approved',
+          is_active: true,
+          created_at: o.created_at || new Date().toISOString(),
+        });
+        changed = true;
+      }
+    });
+
+    if (changed) {
+      saveLocalRegistry(registry);
+    }
   },
 
   // Foydalanuvchini tasdiqlash: POST /api/users/<id>/approve/

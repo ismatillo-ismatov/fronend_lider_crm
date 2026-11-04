@@ -91,6 +91,7 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
         customer_name: customerName.trim(),
         customer_phone: customerPhone.trim(),
         product: product.id,
+        product_name: product.name_uz,
         price: parseFloat(product.price),
         status: 'new',
         ...(urlStream && !Number.isNaN(Number(urlStream)) ? { stream: Number(urlStream) } : {}),

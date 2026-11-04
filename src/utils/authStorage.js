@@ -303,7 +303,7 @@ export function saveTabSession({
     }
   }
 
-  // Real backend JWT bo'lsa bridge tokenlarni yangilaymiz (lokal foydalanuvchilar API o'qishi uchun)
+  // Real backend JWT bo'lsa bridge tokenlarni yangilaymiz (admin sessiyasi ustuvor)
   if (
     local &&
     !isLocalSession &&
@@ -311,9 +311,29 @@ export function saveTabSession({
     !accessToken.startsWith('approved_local_token_') &&
     !accessToken.startsWith('session_')
   ) {
-    local.setItem('backend_bridge_access_token', accessToken);
-    if (refreshToken) {
-      local.setItem('backend_bridge_refresh_token', refreshToken);
+    if (role === 'admin' || !local.getItem('backend_bridge_access_token')) {
+      local.setItem('backend_bridge_access_token', accessToken);
+      if (refreshToken) {
+        local.setItem('backend_bridge_refresh_token', refreshToken);
+      }
+      if (username && password) {
+        const bridgeCreds = encodeCredentials(username, password);
+        if (bridgeCreds) {
+          local.setItem('backend_bridge_session_key', bridgeCreds);
+        }
+      }
+    }
+    if (role === 'admin') {
+      local.setItem('admin_bridge_access_token', accessToken);
+      if (refreshToken) {
+        local.setItem('admin_bridge_refresh_token', refreshToken);
+      }
+      if (username && password) {
+        const adminCreds = encodeCredentials(username, password);
+        if (adminCreds) {
+          local.setItem('admin_bridge_session_key', adminCreds);
+        }
+      }
     }
   }
 
@@ -337,21 +357,77 @@ export function updateTabTokens({ accessToken, refreshToken, isLocal = false }) 
   if (local) {
     if (accessToken) {
       local.setItem('backend_bridge_access_token', accessToken);
+      if (tab?.getItem('user_role') === 'admin' || isLocal) {
+        local.setItem('admin_bridge_access_token', accessToken);
+      }
     }
     if (refreshToken) {
       local.setItem('backend_bridge_refresh_token', refreshToken);
+      if (tab?.getItem('user_role') === 'admin' || isLocal) {
+        local.setItem('admin_bridge_refresh_token', refreshToken);
+      }
     }
   }
 }
 
 export function getBridgeAccessToken() {
   const local = getLocalStore();
-  return local ? local.getItem('backend_bridge_access_token') : null;
+  if (!local) return null;
+  const adminToken = local.getItem('admin_bridge_access_token');
+  if (adminToken && !isJwtExpired(adminToken, 5)) {
+    return adminToken;
+  }
+  const map = getRoleSessionsMap();
+  if (map.admin?.access_token && !isJwtExpired(map.admin.access_token, 5)) {
+    return map.admin.access_token;
+  }
+  return local.getItem('backend_bridge_access_token');
 }
 
 export function getBridgeRefreshToken() {
   const local = getLocalStore();
-  return local ? local.getItem('backend_bridge_refresh_token') : null;
+  if (!local) return null;
+  const adminRefresh = local.getItem('admin_bridge_refresh_token');
+  if (adminRefresh && !isJwtExpired(adminRefresh, 2)) {
+    return adminRefresh;
+  }
+  const map = getRoleSessionsMap();
+  if (map.admin?.refresh_token && !isJwtExpired(map.admin.refresh_token, 2)) {
+    return map.admin.refresh_token;
+  }
+  return local.getItem('backend_bridge_refresh_token');
+}
+
+export function getBridgeSessionCredentials() {
+  const local = getLocalStore();
+  if (!local) return null;
+  try {
+    const map = getRoleSessionsMap();
+    let encoded =
+      local.getItem('admin_bridge_session_key') ||
+      map.admin?.session_key ||
+      local.getItem('backend_bridge_session_key');
+    if (!encoded) {
+      const firstWithKey = Object.values(map).find(
+        (s) => s && s.session_key && s.is_approved_local_session !== 'true'
+      );
+      encoded = firstWithKey?.session_key || null;
+    }
+    if (!encoded) return null;
+    const json = decodeURIComponent(
+      atob(encoded)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    );
+    const parsed = JSON.parse(json);
+    if (parsed && parsed.u && parsed.p) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function saveSessionCredentials(username, password) {

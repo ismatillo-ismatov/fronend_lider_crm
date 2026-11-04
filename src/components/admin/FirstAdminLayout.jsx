@@ -7,6 +7,8 @@ import AdminTopNavbar from './AdminTopNavbar';
 import AdminLogin from './AdminLogin';
 import CrmDashboard from '../crm/CrmDashboard';
 import CouriersAdminSection from './sections/CouriersAdminSection';
+import CourierPackagesAdminSection from './sections/CourierPackagesAdminSection';
+import OperatorsAdminSection from './sections/OperatorsAdminSection';
 import ProductsAdminSection from './sections/ProductsAdminSection';
 import CategoriesAdminSection from './sections/CategoriesAdminSection';
 import AdminPaymentRequestsSection from './sections/AdminPaymentRequestsSection';
@@ -27,7 +29,7 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
     : null;
   const isAdmin = userRole === 'admin';
 
-  useEffect(() => {
+  const refreshAdminData = () => {
     if (isAuthenticated && isAdmin) {
       Promise.all([
         ordersService.getOrders().catch(() => []),
@@ -37,7 +39,24 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
         if (dashData) setDashboardData(dashData);
       });
     }
+  };
+
+  useEffect(() => {
+    refreshAdminData();
   }, [isAuthenticated, isAdmin, activeMenu, user?.token]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !isAdmin) return undefined;
+    const handleSync = () => refreshAdminData();
+    window.addEventListener('orders:updated', handleSync);
+    window.addEventListener('storage', handleSync);
+    window.addEventListener('focus', handleSync);
+    return () => {
+      window.removeEventListener('orders:updated', handleSync);
+      window.removeEventListener('storage', handleSync);
+      window.removeEventListener('focus', handleSync);
+    };
+  }, [isAuthenticated, isAdmin]);
 
   if (!isAuthenticated) {
     return <AdminLogin onGoToStore={onGoToStore} />;
@@ -50,16 +69,46 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
   const activeItem = ADMIN_MENU_ITEMS.find((m) => m.id === activeMenu);
   const activeTitle = activeItem ? activeItem.label : 'Buyurtmalar';
 
-  const dashStats = dashboardData?.statistics || {};
-  const finances = dashboardData?.finances || null;
+  const countByStatus = (st) =>
+    orders.filter((o) => String(o.status || '').trim().toLowerCase() === st).length;
+
+  const deliveredBalance = orders
+    .filter((o) => {
+      const st = String(o.status || '').trim().toLowerCase();
+      return st === 'delivered' || st === 'archived';
+    })
+    .reduce((sum, o) => sum + (parseFloat(o.price) || 0), 0);
+
+  const holdBalance = orders
+    .filter((o) => {
+      const st = String(o.status || '').trim().toLowerCase();
+      return ['new', 'accepted', 'ready', 'delivering', 'later', 'hold', 'calback', 'callback'].includes(st);
+    })
+    .reduce((sum, o) => sum + (parseFloat(o.price) || 0), 0);
+
+  const finances = {
+    ...(dashboardData?.finances || {}),
+    main_balance: deliveredBalance,
+    main_balances: deliveredBalance,
+    hold_balance: holdBalance,
+  };
+
+  const courierPackagesTotal = orders.filter((o) => {
+    const st = String(o.status || '').trim().toLowerCase();
+    return (
+      ['ready', 'delivering', 'later', 'delivered', 'archived', 'returned'].includes(st) ||
+      Boolean(o.courier) ||
+      Boolean(o.courier_username)
+    );
+  }).length;
 
   const stats = {
-    ordersCount: dashStats.total_orders ?? orders.length,
-    returnedCount: dashStats.returned_orders ?? orders.filter((o) => o.status === 'returned').length,
-    courierPackagesCount: (dashStats.ready_orders || 0) + (dashStats.deliveriting_orders || 0),
-    newOrdersCount: dashStats.new_orders,
-    readyCount: dashStats.ready_orders,
-    deliveringCount: dashStats.deliveriting_orders ?? dashStats.delivering_orders,
+    ordersCount: orders.length,
+    returnedCount: countByStatus('returned'),
+    courierPackagesCount: courierPackagesTotal || orders.length,
+    newOrdersCount: countByStatus('new'),
+    readyCount: countByStatus('ready'),
+    deliveringCount: countByStatus('delivering'),
   };
 
   return (
@@ -90,19 +139,22 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
             />
           )}
 
-          {activeMenu === 'operators' && (
-            <UsersApprovalAdminSection
-              defaultRole="operator"
-              title="Operatorlar va Yangi So'rovlarni Tasdiqlash"
-              subtitle="Call-center operatorlarini tasdiqlash (Approve) yoki rad etish (Reject)"
+          {(activeMenu === 'operators' || activeMenu === 'efficiency') && (
+            <OperatorsAdminSection
+              orders={orders}
+              onSelectOrder={() => setActiveMenu('orders')}
             />
           )}
 
           {activeMenu === 'couriers' && (
             <CouriersAdminSection
               orders={orders}
-              onSelectOrder={() => setActiveMenu('orders')}
+              onSelectOrder={() => setActiveMenu('courier_packages')}
             />
+          )}
+
+          {activeMenu === 'courier_packages' && (
+            <CourierPackagesAdminSection orders={orders} />
           )}
 
           {activeMenu === 'orders' && (
@@ -138,7 +190,9 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
           {![
             'users',
             'operators',
+            'efficiency',
             'couriers',
+            'courier_packages',
             'orders',
             'returned_orders',
             'payment_admin',

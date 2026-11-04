@@ -72,7 +72,7 @@ export default function UsersApprovalAdminSection({
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [roleFilter, setRoleFilter] = useState(defaultRole);
-  const [approvalTab, setApprovalTab] = useState('pending'); // 'pending' | 'approved' | 'rejected' | 'all'
+  const [approvalTab, setApprovalTab] = useState('all'); // 'all' | 'pending' | 'approved' | 'rejected'
   const [searchQuery, setSearchQuery] = useState('');
   const [processingId, setProcessingId] = useState(null);
   const [actionBanner, setActionBanner] = useState(null);
@@ -85,7 +85,6 @@ export default function UsersApprovalAdminSection({
     setLoading(true);
     try {
       const data = await usersService.getUsers({
-        approval_status: customStatus !== 'all' ? customStatus : undefined,
         role: customRole !== 'all' ? customRole : undefined,
       });
       setUsers(Array.isArray(data) ? data : []);
@@ -98,7 +97,7 @@ export default function UsersApprovalAdminSection({
 
   useEffect(() => {
     fetchUsers(approvalTab, roleFilter);
-  }, [approvalTab, roleFilter]);
+  }, [roleFilter]);
 
   const handleApprove = async (u) => {
     const uid = u.id || u.pk || u.username;
@@ -156,7 +155,13 @@ export default function UsersApprovalAdminSection({
     return 'approved';
   };
 
+  const countByApproval = (st) =>
+    users.filter((u) => getEffectiveStatus(u) === st).length;
+
   const filteredUsers = users.filter((u) => {
+    if (approvalTab !== 'all' && getEffectiveStatus(u) !== approvalTab) {
+      return false;
+    }
     const q = searchQuery.toLowerCase();
     return (
       !q ||
@@ -220,20 +225,20 @@ export default function UsersApprovalAdminSection({
       <div className="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200/90 shadow-2xs">
         {[
           {
+            id: 'all',
+            label: `Barchasi (${users.length})`,
+          },
+          {
             id: 'pending',
-            label: 'Tasdiqlashni kutayotganlar (pending)',
+            label: `Tasdiqlashni kutayotganlar (${countByApproval('pending')})`,
           },
           {
             id: 'approved',
-            label: 'Tasdiqlanganlar (approved)',
+            label: `Tasdiqlanganlar (${countByApproval('approved')})`,
           },
           {
             id: 'rejected',
-            label: 'Rad etilganlar (rejected)',
-          },
-          {
-            id: 'all',
-            label: 'Barchasi',
+            label: `Rad etilganlar (${countByApproval('rejected')})`,
           },
         ].map((tab) => {
           const active = approvalTab === tab.id;

@@ -365,6 +365,12 @@ export const authService = {
       password,
     });
 
+    usersService.ensureUserInRegistry({
+      id: jwtClaims?.user_id || data.id || data.user?.id,
+      username: cleanUsername,
+      role: resolvedRole,
+    });
+
     return {
       ...data,
       access: finalToken,
