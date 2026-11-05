@@ -494,9 +494,15 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                         <span className="font-bold text-slate-800">
                           {order.product_name || `Tovar #${order.product || '—'}`}
                         </span>
-                        {order.stream_name && (
-                          <span className="block text-[10px] text-emerald-600 font-semibold">
-                            Oqim: {order.stream_name}
+                        {(order.stream_name || order.stream || order.affiliate_username) && (
+                          <span className="block text-[10px] text-purple-700 font-bold mt-0.5">
+                            Oqim: {order.stream_name || order.affiliate_username || `#${order.stream}`}
+                            {' • '}
+                            Ulush: $
+                            {Number(
+                              parseFloat(order.edvirtiser_share) ||
+                                Math.round((parseFloat(order.price) || 0) * 0.15)
+                            ).toLocaleString()}
                           </span>
                         )}
                       </div>

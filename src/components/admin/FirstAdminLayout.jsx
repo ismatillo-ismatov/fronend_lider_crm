@@ -9,6 +9,7 @@ import CrmDashboard from '../crm/CrmDashboard';
 import CouriersAdminSection from './sections/CouriersAdminSection';
 import CourierPackagesAdminSection from './sections/CourierPackagesAdminSection';
 import OperatorsAdminSection from './sections/OperatorsAdminSection';
+import TargetologsAdminSection from './sections/TargetologsAdminSection';
 import ProductsAdminSection from './sections/ProductsAdminSection';
 import CategoriesAdminSection from './sections/CategoriesAdminSection';
 import AdminPaymentRequestsSection from './sections/AdminPaymentRequestsSection';
@@ -139,6 +140,14 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
             />
           )}
 
+          {activeMenu === 'targetologs' && (
+            <TargetologsAdminSection
+              orders={orders}
+              onSelectOrder={() => setActiveMenu('orders')}
+              onSelectProduct={(id, streamId) => onSelectProduct && onSelectProduct(id, streamId)}
+            />
+          )}
+
           {(activeMenu === 'operators' || activeMenu === 'efficiency') && (
             <OperatorsAdminSection
               orders={orders}
@@ -169,13 +178,17 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
             <AdminPaymentRequestsSection defaultRole="" />
           )}
 
+          {activeMenu === 'payment_affiliate' && (
+            <AdminPaymentRequestsSection defaultRole="affiliate" />
+          )}
+
           {activeMenu === 'payment_operator' && (
             <AdminPaymentRequestsSection defaultRole="operator" />
           )}
 
           {activeMenu === 'products' && (
             <ProductsAdminSection
-              onSelectProduct={(id) => onSelectProduct && onSelectProduct(id)}
+              onSelectProduct={(id, streamId) => onSelectProduct && onSelectProduct(id, streamId)}
             />
           )}
 
@@ -189,6 +202,7 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
 
           {![
             'users',
+            'targetologs',
             'operators',
             'efficiency',
             'couriers',
@@ -196,6 +210,7 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
             'orders',
             'returned_orders',
             'payment_admin',
+            'payment_affiliate',
             'payment_operator',
             'products',
             'categories',

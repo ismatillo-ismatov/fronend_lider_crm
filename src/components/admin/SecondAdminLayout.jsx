@@ -56,7 +56,11 @@ export default function SecondAdminLayout({ onGoToStore, onGoToAdmin, onSelectPr
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {activeMenu === 'dashboard' && (
-            <LiderShopDashboard onSelectStatus={handleTileSelect} />
+            <LiderShopDashboard
+              onSelectStatus={handleTileSelect}
+              onGoToStreams={() => setActiveMenu('streams')}
+              onGoToOffers={() => setActiveMenu('offers')}
+            />
           )}
 
           {(activeMenu === 'new_orders' || activeMenu === 'orders_view') && (
@@ -65,14 +69,14 @@ export default function SecondAdminLayout({ onGoToStore, onGoToAdmin, onSelectPr
 
           {activeMenu === 'offers' && (
             <ProductsAdminSection
-              onSelectProduct={(id) => onSelectProduct && onSelectProduct(id)}
+              onSelectProduct={(id, streamId) => onSelectProduct && onSelectProduct(id, streamId)}
               onGoToStreams={() => setActiveMenu('streams')}
             />
           )}
 
           {activeMenu === 'streams' && (
             <StreamsAdminSection
-              onSelectProduct={(id) => onSelectProduct && onSelectProduct(id)}
+              onSelectProduct={(id, streamId) => onSelectProduct && onSelectProduct(id, streamId)}
             />
           )}
 

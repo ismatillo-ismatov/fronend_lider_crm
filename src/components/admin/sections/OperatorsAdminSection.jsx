@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Headphones, Search, CheckCircle, Clock, Phone, FileText } from 'lucide-react';
 import UsersApprovalAdminSection from './UsersApprovalAdminSection';
-import { usersService } from '../../../services/usersService';
+import { getRegionLabel, usersService } from '../../../services/usersService';
 
 export default function OperatorsAdminSection({ orders = [], onSelectOrder }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -26,7 +26,7 @@ export default function OperatorsAdminSection({ orders = [], onSelectOrder }) {
       username: u.username || `Operator #${u.id}`,
       fullName: fullName || u.username || `Operator #${u.id}`,
       phone: u.phone_number || u.phone || '',
-      region: u.region || 'Toshkent',
+      region: getRegionLabel(u.region || 'tashkent_sh'),
       approvalStatus:
         u.approval_status || (u.is_active === false ? 'pending' : 'approved'),
       ordersCount: 0,
@@ -49,7 +49,7 @@ export default function OperatorsAdminSection({ orders = [], onSelectOrder }) {
         username: uname,
         fullName: o.operator_username || `Operator #${o.operator}`,
         phone: '',
-        region: 'Toshkent',
+        region: getRegionLabel('tashkent_sh'),
         approvalStatus: 'approved',
         ordersCount: 0,
         readyOrders: 0,

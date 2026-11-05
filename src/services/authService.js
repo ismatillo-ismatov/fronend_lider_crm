@@ -201,42 +201,50 @@ export const authService = {
     const cleanUsername = String(username || '').trim();
     const localUser = usersService.findLocalUserByUsername(cleanUsername);
 
-    if (localUser) {
-      const localStatus =
-        localUser.approval_status || (localUser.is_active === false ? 'pending' : 'approved');
-
-      if (localStatus === 'pending') {
-        const pendingErr = new Error(
-          "Hisobingiz hali Superadmin tomonidan tasdiqlanmagan! Admin tasdiqlagandan so'ng login qilishingiz mumkin."
-        );
-        pendingErr.customMessage = pendingErr.message;
-        throw pendingErr;
-      }
-
-      if (localStatus === 'rejected') {
-        const rejectedErr = new Error('Hisobingiz Superadmin tomonidan rad etilgan!');
-        rejectedErr.customMessage = rejectedErr.message;
-        throw rejectedErr;
-      }
-    }
-
     let response = null;
     let lastErr = null;
+    let mergedLoginData = {};
 
     for (const loginUrl of LOGIN_ENDPOINTS) {
       try {
-        response = await publicApi.post(loginUrl, { username: cleanUsername, password });
-        break;
+        const res = await publicApi.post(loginUrl, { username: cleanUsername, password });
+        response = res;
+        mergedLoginData = { ...mergedLoginData, ...(res.data || {}) };
+        const hasJwt = Boolean(
+          mergedLoginData.access ||
+            mergedLoginData.token ||
+            mergedLoginData.access_token ||
+            mergedLoginData.tokens?.access
+        );
+        if (hasJwt) {
+          break;
+        }
       } catch (err) {
         lastErr = err;
-        if (err.response?.status === 404 || err.response?.status === 405) {
-          continue;
-        }
-        break;
+        continue;
       }
     }
 
     if (!response) {
+      if (localUser) {
+        const localStatus =
+          localUser.approval_status || (localUser.is_active === false ? 'pending' : 'approved');
+
+        if (localStatus === 'pending') {
+          const pendingErr = new Error(
+            "Hisobingiz hali Superadmin tomonidan tasdiqlanmagan! Admin tasdiqlagandan so'ng login qilishingiz mumkin."
+          );
+          pendingErr.customMessage = pendingErr.message;
+          throw pendingErr;
+        }
+
+        if (localStatus === 'rejected') {
+          const rejectedErr = new Error('Hisobingiz Superadmin tomonidan rad etilgan!');
+          rejectedErr.customMessage = rejectedErr.message;
+          throw rejectedErr;
+        }
+      }
+
       if (localUser && localUser.approval_status === 'approved') {
         if (localUser.password && localUser.password !== password) {
           const passErr = new Error("Parol noto'g'ri kiritildi!");
@@ -274,12 +282,12 @@ export const authService = {
       throw enhancedErr;
     }
 
-    const data = response.data || {};
+    const data = Object.keys(mergedLoginData).length > 0 ? mergedLoginData : response.data || {};
 
     const approvalStatus =
-      localUser?.approval_status ||
       data.approval_status ||
-      data.user?.approval_status;
+      data.user?.approval_status ||
+      (data.is_active === false ? 'pending' : null);
 
     if (approvalStatus === 'pending' || (data.is_active === false && approvalStatus !== 'approved')) {
       const pendingErr = new Error(

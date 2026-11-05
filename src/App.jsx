@@ -189,18 +189,14 @@ function AppContent() {
           .catch(() => null);
       }
 
-      const visitKey = `visited_stream_${streamId}`;
-      if (!sessionStorage.getItem(visitKey)) {
-        sessionStorage.setItem(visitKey, '1');
-        productsService
-          .recordStreamVisit(streamId)
-          .then((streamData) => {
-            if (streamData?.product) {
-              setSelectedProductId((prev) => prev || Number(streamData.product));
-            }
-          })
-          .catch(() => null);
-      }
+      productsService
+        .recordStreamVisit(streamId)
+        .then((streamData) => {
+          if (streamData?.product) {
+            setSelectedProductId((prev) => prev || Number(streamData.product));
+          }
+        })
+        .catch(() => null);
     }
   }, [currentRoute]);
 
@@ -278,9 +274,10 @@ function AppContent() {
           navigateTo('/');
         }}
         onGoToDashboard={() => navigateTo('/targetolog')}
-        onSelectProduct={(id) => {
+        onSelectProduct={(id, streamId) => {
           setSelectedProductId(id);
-          navigateTo('/');
+          const sId = streamId || sessionStorage.getItem('active_stream_id');
+          navigateTo(sId ? `/product/${id}?stream=${sId}` : `/product/${id}`);
         }}
       />
     );
@@ -308,9 +305,10 @@ function AppContent() {
           navigateTo('/');
         }}
         onGoToAdmin={isAdmin ? () => navigateTo('/superadmin') : null}
-        onSelectProduct={(id) => {
+        onSelectProduct={(id, streamId) => {
           setSelectedProductId(id);
-          navigateTo('/');
+          const sId = streamId || sessionStorage.getItem('active_stream_id');
+          navigateTo(sId ? `/product/${id}?stream=${sId}` : `/product/${id}`);
         }}
       />
     );

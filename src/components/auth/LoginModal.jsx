@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { extractAuthErrorMessage } from '../../services/authService';
+import { DEFAULT_REGION_OPTIONS, usersService } from '../../services/usersService';
 import {
   X,
   Lock,
@@ -44,9 +45,22 @@ export default function LoginModal() {
   const [regFirstName, setRegFirstName] = useState('');
   const [regLastName, setRegLastName] = useState('');
   const [regPhone, setRegPhone] = useState('+998');
-  const [regRegion, setRegRegion] = useState('Toshkent');
+  const [regRegion, setRegRegion] = useState(DEFAULT_REGION_OPTIONS[0].value);
+  const [regionOptions, setRegionOptions] = useState(DEFAULT_REGION_OPTIONS);
   const [regPassword, setRegPassword] = useState('');
   const [regRole, setRegRole] = useState('affiliate');
+
+  useEffect(() => {
+    if (isLoginModalOpen && authModalTab === 'register') {
+      usersService.getRegionChoices().then((opts) => {
+        const list = Array.isArray(opts) && opts.length > 0 ? opts : DEFAULT_REGION_OPTIONS;
+        setRegionOptions(list);
+        setRegRegion((prev) =>
+          list.some((o) => o.value === prev) ? prev : list[0]?.value || 'tashkent_sh'
+        );
+      });
+    }
+  }, [isLoginModalOpen, authModalTab]);
 
   if (!isLoginModalOpen) return null;
 
@@ -114,6 +128,7 @@ export default function LoginModal() {
           data.detail ||
           data.username?.[0] ||
           data.password?.[0] ||
+          data.region?.[0] ||
           data.role?.[0] ||
           data.non_field_errors?.[0] ||
           JSON.stringify(data);
@@ -325,14 +340,20 @@ export default function LoginModal() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">Hudud (Region)</label>
-                  <input
-                    type="text"
+                  <label className="text-xs font-bold text-slate-700">Hudud (Region) *</label>
+                  <select
+                    name="region"
+                    required
                     value={regRegion}
                     onChange={(e) => setRegRegion(e.target.value)}
-                    placeholder="Masalan: Toshkent"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-hidden focus:border-emerald-500"
-                  />
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-hidden focus:border-emerald-500 cursor-pointer"
+                  >
+                    {regionOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

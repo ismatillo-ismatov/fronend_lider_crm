@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { productsService, getShareableOrigin } from '../../../services/productsService';
+import {
+  productsService,
+  getShareableOrigin,
+  getCachedProductsList,
+} from '../../../services/productsService';
 import { getProductImageUrl } from '../../../utils/imageUrl';
 import {
   Boxes,
@@ -26,7 +30,7 @@ function getOrigin() {
 }
 
 export default function ProductsAdminSection({ onSelectProduct, onGoToStreams }) {
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(() => getCachedProductsList());
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'table'
@@ -41,8 +45,37 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
   const fetchProducts = async () => {
     setLoading(true);
     try {
-      const data = await productsService.getProducts();
-      setProducts(Array.isArray(data) ? data : data?.results || []);
+      const [data, streamsData] = await Promise.all([
+        productsService.getProducts(),
+        productsService.getStreams().catch(() => []),
+      ]);
+      const prodList = Array.isArray(data) ? data : data?.results || [];
+      setProducts(prodList);
+
+      const streamList = Array.isArray(streamsData)
+        ? streamsData
+        : streamsData?.results || [];
+      if (streamList.length > 0) {
+        setCreatedStreamsByProduct((prev) => {
+          const next = { ...prev };
+          streamList.forEach((s) => {
+            const sid = s?.id ?? s?.pk;
+            const pid =
+              s?.product && typeof s.product === 'object'
+                ? s.product.id ?? s.product.pk
+                : s?.product;
+            if (sid && pid && !next[pid]) {
+              next[pid] = {
+                ...s,
+                id: sid,
+                product: pid,
+                referralUrl: `${getOrigin()}/product/${pid}?stream=${sid}`,
+              };
+            }
+          });
+          return next;
+        });
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -93,11 +126,13 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
         product_name: prod.name_uz,
       });
 
+      const sid = created?.id ?? created?.pk;
       const streamObj = {
         ...created,
+        id: sid,
         product: prod.id,
         product_name: created?.product_name || prod.name_uz,
-        referralUrl: buildReferralUrl(created.id, prod.id),
+        referralUrl: buildReferralUrl(sid, prod.id),
       };
 
       setCreatedStreamsByProduct((prev) => ({
@@ -243,6 +278,9 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
                 href={latestCreatedStream.referralUrl}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() => {
+                  productsService.recordStreamVisit(latestCreatedStream.id).catch(() => null);
+                }}
                 className="w-full inline-flex items-center space-x-2 text-emerald-400 hover:text-emerald-300 font-mono text-xs sm:text-sm font-bold underline underline-offset-4 decoration-emerald-500/60 hover:decoration-emerald-300 truncate transition cursor-pointer"
               >
                 <span className="truncate">{latestCreatedStream.referralUrl}</span>
@@ -390,6 +428,9 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
                             href={createdStream.referralUrl}
                             target="_blank"
                             rel="noreferrer"
+                            onClick={() => {
+                              productsService.recordStreamVisit(createdStream.id).catch(() => null);
+                            }}
                             className="text-slate-300 hover:text-white underline"
                           >
                             Ochish
@@ -400,6 +441,9 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
                             href={createdStream.referralUrl}
                             target="_blank"
                             rel="noreferrer"
+                            onClick={() => {
+                              productsService.recordStreamVisit(createdStream.id).catch(() => null);
+                            }}
                             className="flex-1 bg-slate-900 text-emerald-300 hover:text-emerald-200 font-mono text-[11px] px-2.5 py-1.5 rounded-xl border border-slate-800 underline underline-offset-2 truncate inline-flex items-center justify-between gap-1 cursor-pointer"
                           >
                             <span className="truncate">{createdStream.referralUrl}</span>
@@ -454,7 +498,13 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
                   {onSelectProduct && (
                     <button
                       type="button"
-                      onClick={() => onSelectProduct(prod.id)}
+                      onClick={() => {
+                        if (typeof window !== 'undefined' && createdStream?.id) {
+                          sessionStorage.setItem('active_stream_id', String(createdStream.id));
+                          productsService.recordStreamVisit(createdStream.id).catch(() => null);
+                        }
+                        onSelectProduct(prod.id, createdStream?.id);
+                      }}
                       title="Vitrinada ko'rish"
                       className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer shrink-0"
                     >

@@ -93,6 +93,7 @@ export default function ProductDetailPage({ productId, onBack, onOrderSuccess, o
         product: product.id,
         product_name: product.name_uz,
         price: parseFloat(product.price),
+        edvirtiser_share: parseFloat(product.edvirtiser_share) || 0,
         status: 'new',
         ...(urlStream && !Number.isNaN(Number(urlStream)) ? { stream: Number(urlStream) } : {}),
       };

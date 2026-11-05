@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { usersService } from '../../../services/usersService';
+import { getRegionLabel, usersService } from '../../../services/usersService';
 import {
   Users,
   UserCheck,
@@ -169,7 +169,8 @@ export default function UsersApprovalAdminSection({
       (u.first_name && u.first_name.toLowerCase().includes(q)) ||
       (u.last_name && u.last_name.toLowerCase().includes(q)) ||
       (u.phone_number && u.phone_number.toLowerCase().includes(q)) ||
-      (u.region && u.region.toLowerCase().includes(q))
+      (u.region && u.region.toLowerCase().includes(q)) ||
+      (u.region && getRegionLabel(u.region).toLowerCase().includes(q))
     );
   });
 
@@ -219,6 +220,34 @@ export default function UsersApprovalAdminSection({
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
+      </div>
+
+      {/* Role Filter Row (Targetolog, Operator, Kuryer) */}
+      <div className="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200/90 shadow-2xs">
+        {[
+          { id: 'all', label: 'Barcha rollar', icon: Users },
+          { id: 'affiliate', label: 'Targetologlar (Reklamachi)', icon: Megaphone },
+          { id: 'operator', label: 'Operatorlar', icon: Headphones },
+          { id: 'courier', label: 'Kuryerlar', icon: Truck },
+        ].map((rTab) => {
+          const RIcon = rTab.icon;
+          const active = roleFilter === rTab.id;
+          return (
+            <button
+              key={rTab.id}
+              type="button"
+              onClick={() => setRoleFilter(rTab.id)}
+              className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                active
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <RIcon className="w-3.5 h-3.5" />
+              <span>{rTab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Status Filter Tabs */}
@@ -364,7 +393,7 @@ export default function UsersApprovalAdminSection({
                         {u.region ? (
                           <span className="inline-flex items-center space-x-1 text-slate-700 font-semibold">
                             <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                            <span>{u.region}</span>
+                            <span>{getRegionLabel(u.region)}</span>
                           </span>
                         ) : (
                           <span className="text-slate-400">—</span>
@@ -379,18 +408,23 @@ export default function UsersApprovalAdminSection({
                         </span>
                       </td>
                       <td className="px-5 py-4 text-right">
-                        <div className="inline-flex items-center space-x-2">
-                          {effStatus !== 'approved' && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleApprove(u)}
-                              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold rounded-xl text-xs shadow-xs transition cursor-pointer"
-                            >
-                              ✅ Tasdiqlash
-                            </button>
-                          )}
-                          {effStatus !== 'rejected' && (
+                        {effStatus === 'rejected' ? (
+                          <span className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-red-50 text-red-600 border border-red-200 text-xs font-bold">
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>Rad etilgan</span>
+                          </span>
+                        ) : (
+                          <div className="inline-flex items-center space-x-2">
+                            {effStatus === 'pending' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleApprove(u)}
+                                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold rounded-xl text-xs shadow-xs transition cursor-pointer"
+                              >
+                                ✅ Tasdiqlash
+                              </button>
+                            )}
                             <button
                               type="button"
                               disabled={isBusy}
@@ -399,8 +433,8 @@ export default function UsersApprovalAdminSection({
                             >
                               ❌ Rad etish
                             </button>
-                          )}
-                        </div>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

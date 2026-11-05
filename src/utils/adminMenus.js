@@ -1,5 +1,6 @@
 import {
   Users,
+  Megaphone,
   Headphones,
   BarChart2,
   Bike,
@@ -28,6 +29,7 @@ import {
 
 export const ADMIN_MENU_ITEMS = [
   { id: 'users', label: 'Foydalanuvchilar', icon: Users },
+  { id: 'targetologs', label: 'Targetologlar', icon: Megaphone },
   { id: 'operators', label: 'Operatorlar', icon: Headphones },
   { id: 'efficiency', label: 'Operatorlar samaradorligi', icon: BarChart2 },
   { id: 'couriers', label: 'Kuryerlar', icon: Bike },
@@ -35,6 +37,7 @@ export const ADMIN_MENU_ITEMS = [
   { id: 'orders', label: 'Buyurtmalar', icon: FileText, badgeKey: 'ordersCount' },
   { id: 'returned_orders', label: 'Qaytib kelgan buyurtmalar', icon: CornerUpLeft, badgeKey: 'returnedCount' },
   { id: 'payment_admin', label: "Pul so'rovi (admin)", icon: Banknote },
+  { id: 'payment_affiliate', label: "Pul so'rovi (targetolog)", icon: Megaphone },
   { id: 'payment_operator', label: "Pul so'rovi (operator)", icon: Wallet },
   { id: 'categories', label: 'Kategoriyalar', icon: Menu },
   { id: 'products', label: 'Mahsulotlar', icon: Boxes },

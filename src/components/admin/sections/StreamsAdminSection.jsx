@@ -1,5 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { productsService, getShareableOrigin } from '../../../services/productsService';
+import {
+  productsService,
+  getShareableOrigin,
+  getCachedProductsList,
+} from '../../../services/productsService';
+import { ordersService } from '../../../services/ordersService';
 import { getProductImageUrl } from '../../../utils/imageUrl';
 import {
   Share2,
@@ -18,15 +23,21 @@ import {
   AlertCircle,
   X,
   CheckCircle2,
+  ShoppingBag,
 } from 'lucide-react';
 
 function getOrigin() {
   return getShareableOrigin();
 }
 
-export default function StreamsAdminSection({ onSelectProduct }) {
+export default function StreamsAdminSection({
+  onSelectProduct,
+  affiliatesList = [],
+  defaultOpenModal = false,
+}) {
   const [streams, setStreams] = useState([]);
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(() => getCachedProductsList());
+  const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -34,20 +45,25 @@ export default function StreamsAdminSection({ onSelectProduct }) {
   const [deletingId, setDeletingId] = useState(null);
 
   // Create Stream Modal states
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedProductId, setSelectedProductId] = useState('');
+  const [isModalOpen, setIsModalOpen] = useState(Boolean(defaultOpenModal));
+  const [selectedProductId, setSelectedProductId] = useState(() => {
+    const initial = getCachedProductsList();
+    return initial.length > 0 ? String(initial[0].id ?? initial[0].pk) : '';
+  });
+  const [selectedAffiliate, setSelectedAffiliate] = useState('');
   const [streamName, setStreamName] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
   const [createdStream, setCreatedStream] = useState(null);
 
-  const fetchData = async () => {
-    setLoading(true);
+  const fetchData = async (silent = false) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
-      const [streamsData, productsData] = await Promise.all([
-        productsService.getStreams(),
+      const [streamsData, productsData, ordersData] = await Promise.all([
+        productsService.getStreams().catch(() => []),
         productsService.getProducts().catch(() => []),
+        ordersService.getOrders().catch(() => []),
       ]);
       const streamList = Array.isArray(streamsData)
         ? streamsData
@@ -55,17 +71,26 @@ export default function StreamsAdminSection({ onSelectProduct }) {
       const prodList = Array.isArray(productsData)
         ? productsData
         : productsData?.results || [];
+      const orderList = Array.isArray(ordersData)
+        ? ordersData
+        : ordersData?.results || [];
 
       setStreams(streamList);
-      setProducts(prodList);
-      if (!selectedProductId && prodList.length > 0) {
-        setSelectedProductId(String(prodList[0].id));
+      setOrders(orderList);
+
+      const finalProducts =
+        prodList.length > 0 ? prodList : getCachedProductsList();
+      if (finalProducts.length > 0) {
+        setProducts(finalProducts);
+        setSelectedProductId((prev) =>
+          prev || String(finalProducts[0].id ?? finalProducts[0].pk)
+        );
       }
     } catch (err) {
       console.error('Streams fetch error:', err);
       setError("Reklama oqimlarini yuklashda xatolik yuz berdi.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -73,28 +98,102 @@ export default function StreamsAdminSection({ onSelectProduct }) {
     fetchData();
   }, []);
 
+  useEffect(() => {
+    if (defaultOpenModal) {
+      setIsModalOpen(true);
+    }
+  }, [defaultOpenModal]);
+
+  useEffect(() => {
+    const handleSync = () => fetchData(true);
+    window.addEventListener('streams:updated', handleSync);
+    window.addEventListener('orders:updated', handleSync);
+    window.addEventListener('storage', handleSync);
+    window.addEventListener('focus', handleSync);
+    return () => {
+      window.removeEventListener('streams:updated', handleSync);
+      window.removeEventListener('orders:updated', handleSync);
+      window.removeEventListener('storage', handleSync);
+      window.removeEventListener('focus', handleSync);
+    };
+  }, []);
+
   const productMap = React.useMemo(() => {
     const map = {};
     products.forEach((p) => {
-      map[p.id] = p;
+      const pid = p.id ?? p.pk;
+      if (pid !== undefined && pid !== null) {
+        map[pid] = p;
+        map[String(pid)] = p;
+      }
     });
     return map;
   }, [products]);
 
+  const ordersByStream = React.useMemo(() => {
+    const map = {};
+    orders.forEach((o) => {
+      const sid =
+        o?.stream && typeof o.stream === 'object'
+          ? o.stream.id ?? o.stream.pk
+          : o?.stream;
+      if (sid !== undefined && sid !== null && sid !== '') {
+        const key = String(sid);
+        map[key] = (map[key] || 0) + 1;
+      }
+    });
+    return map;
+  }, [orders]);
+
+  const resolveProductForStream = (stream) => {
+    const rawPid =
+      stream?.product && typeof stream.product === 'object'
+        ? stream.product.id ?? stream.product.pk
+        : stream?.product;
+    if (rawPid && productMap[rawPid]) {
+      return productMap[rawPid];
+    }
+    if (stream?.product_name) {
+      const lower = String(stream.product_name).trim().toLowerCase();
+      const byName = products.find(
+        (p) => String(p.name_uz || '').trim().toLowerCase() === lower
+      );
+      if (byName) return byName;
+    }
+    return products[0] || null;
+  };
+
   const buildReferralUrl = (stream) => {
     const origin = getOrigin();
-    if (stream?.product) {
-      return `${origin}/product/${stream.product}?stream=${stream.id}`;
+    const sid = stream?.id ?? stream?.pk;
+    const resolvedProd = resolveProductForStream(stream);
+    const pid =
+      (stream?.product && typeof stream.product === 'object'
+        ? stream.product.id ?? stream.product.pk
+        : stream?.product) ||
+      resolvedProd?.id ||
+      resolvedProd?.pk;
+    if (pid) {
+      return `${origin}/product/${pid}?stream=${sid}`;
     }
-    return `${origin}/?stream=${stream.id}`;
+    return `${origin}/?stream=${sid}`;
   };
 
   const buildProductReferralUrl = (stream) => {
-    const origin = getOrigin();
-    if (stream?.product) {
-      return `${origin}/product/${stream.product}?stream=${stream.id}`;
+    return buildReferralUrl(stream);
+  };
+
+  const handleStreamVisitClick = (streamId) => {
+    if (!streamId) return;
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem('active_stream_id', String(streamId));
     }
-    return `${origin}/?stream=${stream.id}`;
+    productsService
+      .recordStreamVisit(streamId)
+      .then(() => {
+        fetchData(true);
+      })
+      .catch(() => null);
   };
 
   const handleCopyLink = async (key, url) => {
@@ -123,7 +222,13 @@ export default function StreamsAdminSection({ onSelectProduct }) {
     setCreatedStream(null);
     setStreamName('');
     if (!selectedProductId && products.length > 0) {
-      setSelectedProductId(String(products[0].id));
+      setSelectedProductId(String(products[0].id ?? products[0].pk));
+    }
+    if (!selectedAffiliate && affiliatesList.length > 0) {
+      const approvedAff =
+        affiliatesList.find((a) => a.approvalStatus === 'approved') ||
+        affiliatesList[0];
+      setSelectedAffiliate(approvedAff?.username || '');
     }
     setIsModalOpen(true);
   };
@@ -145,23 +250,34 @@ export default function StreamsAdminSection({ onSelectProduct }) {
 
     setCreating(true);
     try {
-      const prodObj = productMap[Number(selectedProductId)];
+      const prodObj = productMap[selectedProductId] || productMap[Number(selectedProductId)];
       const newStream = await productsService.createStream({
         name: trimmedName,
         product: Number(selectedProductId),
         product_name: prodObj?.name_uz,
+        ...(selectedAffiliate ? { affiliate_username: selectedAffiliate } : {}),
       });
 
+      const streamId = newStream?.id ?? newStream?.pk;
       const enriched = {
         ...newStream,
+        id: streamId,
+        pk: streamId,
+        product: Number(selectedProductId),
         product_name:
-          newStream?.product_name || prodObj?.name_uz || `Mahsulot #${selectedProductId}`,
+          prodObj?.name_uz || newStream?.product_name || `Mahsulot #${selectedProductId}`,
         views: newStream?.views ?? newStream?.visits_count ?? 0,
       };
 
       setCreatedStream(enriched);
       setStreamName('');
-      await fetchData();
+      setStreams((prev) => {
+        const filtered = prev.filter(
+          (s) => String(s.id ?? s.pk) !== String(enriched.id)
+        );
+        return [enriched, ...filtered];
+      });
+      await fetchData(true);
     } catch (err) {
       console.error('Create stream error:', err);
       const data = err.response?.data;
@@ -192,7 +308,8 @@ export default function StreamsAdminSection({ onSelectProduct }) {
   const filteredStreams = streams.filter((s) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
-    const prodName = s.product_name || productMap[s.product]?.name_uz || '';
+    const prod = resolveProductForStream(s);
+    const prodName = prod?.name_uz || s.product_name || '';
     return (
       String(s.name || '').toLowerCase().includes(q) ||
       String(prodName).toLowerCase().includes(q) ||
@@ -200,10 +317,25 @@ export default function StreamsAdminSection({ onSelectProduct }) {
     );
   });
 
-  const totalViews = streams.reduce(
-    (sum, s) => sum + Number(s.views ?? s.visits_count ?? 0),
-    0
-  );
+  const totalViews = streams.reduce((sum, s) => {
+    const sOrders = Math.max(
+      Number(s.orders_count || 0),
+      ordersByStream[String(s.id ?? s.pk)] || 0
+    );
+    const sViews = Math.max(
+      Number(s.views ?? s.visits_count ?? 0),
+      sOrders
+    );
+    return sum + sViews;
+  }, 0);
+
+  const totalStreamOrders = streams.reduce((sum, s) => {
+    const sOrders = Math.max(
+      Number(s.orders_count || 0),
+      ordersByStream[String(s.id ?? s.pk)] || 0
+    );
+    return sum + sOrders;
+  }, 0);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -237,7 +369,7 @@ export default function StreamsAdminSection({ onSelectProduct }) {
 
           <button
             type="button"
-            onClick={fetchData}
+            onClick={() => fetchData(false)}
             title="Yangilash"
             className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs transition cursor-pointer"
           >
@@ -256,7 +388,7 @@ export default function StreamsAdminSection({ onSelectProduct }) {
       </div>
 
       {/* Summary KPI Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-slate-950 text-white p-5 rounded-3xl border border-slate-800 flex items-center justify-between">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-400">
@@ -288,7 +420,22 @@ export default function StreamsAdminSection({ onSelectProduct }) {
         <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs flex items-center justify-between">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-              Mavjud Offerlar
+              Oqim Buyurtmalari
+            </span>
+            <p className="text-3xl font-black text-purple-600 mt-1">
+              {totalStreamOrders.toLocaleString()}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Oqim orqali kelgan mahsulotlar</p>
+          </div>
+          <div className="w-11 h-11 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-200">
+            <ShoppingBag className="w-5 h-5" />
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+              Mavjud Mahsulotlar
             </span>
             <p className="text-3xl font-black text-emerald-600 mt-1">{products.length}</p>
             <p className="text-[11px] text-slate-500 mt-0.5">Oqim ochishga tayyor tovarlar</p>
@@ -339,10 +486,21 @@ export default function StreamsAdminSection({ onSelectProduct }) {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {filteredStreams.map((stream) => {
-            const prod = productMap[stream.product];
+            const prod = resolveProductForStream(stream);
+            const resolvedProductId =
+              stream.product || prod?.id || prod?.pk || null;
             const productName =
-              stream.product_name || prod?.name_uz || `Mahsulot #${stream.product}`;
-            const viewsCount = Number(stream.views ?? stream.visits_count ?? 0);
+              prod?.name_uz ||
+              stream.product_name ||
+              (resolvedProductId ? `Mahsulot #${resolvedProductId}` : 'Mahsulot');
+            const streamOrdersCount = Math.max(
+              Number(stream.orders_count || 0),
+              ordersByStream[String(stream.id ?? stream.pk)] || 0
+            );
+            const viewsCount = Math.max(
+              Number(stream.views ?? stream.visits_count ?? 0),
+              streamOrdersCount
+            );
             const referralLink = buildReferralUrl(stream);
             const productReferralLink = buildProductReferralUrl(stream);
             const prodImg = getProductImageUrl(prod?.image);
@@ -354,14 +512,19 @@ export default function StreamsAdminSection({ onSelectProduct }) {
                 key={stream.id}
                 className="bg-white rounded-3xl border border-slate-200/90 hover:border-emerald-500/60 shadow-2xs hover:shadow-xl transition-all p-5 flex flex-col justify-between space-y-5"
               >
-                {/* Top: Stream Name + Views Badge */}
+                {/* Top: Stream Name + Views & Orders Badges */}
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="space-y-1 min-w-0">
-                      <div className="flex items-center space-x-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="px-2.5 py-0.5 rounded-lg bg-slate-900 text-emerald-400 font-extrabold text-[10px]">
                           OQIM #{stream.id}
                         </span>
+                        {(stream.affiliate_username || stream.owner_username || stream.username) && (
+                          <span className="px-2 py-0.5 rounded-lg bg-purple-50 text-purple-700 border border-purple-200 font-bold text-[10px]">
+                            @{stream.affiliate_username || stream.owner_username || stream.username}
+                          </span>
+                        )}
                         {stream.created_at && (
                           <span className="text-[10px] text-slate-400 font-medium">
                             {new Date(stream.created_at).toLocaleDateString()}
@@ -373,10 +536,16 @@ export default function StreamsAdminSection({ onSelectProduct }) {
                       </h3>
                     </div>
 
-                    <div className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
-                      <Eye className="w-3.5 h-3.5 text-blue-600" />
-                      <span className="text-xs font-black">{viewsCount.toLocaleString()}</span>
-                      <span className="text-[10px] font-bold">ko&apos;rish</span>
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <div className="flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-blue-50 text-blue-700 border border-blue-200">
+                        <Eye className="w-3.5 h-3.5 text-blue-600" />
+                        <span className="text-xs font-black">{viewsCount.toLocaleString()}</span>
+                        <span className="text-[10px] font-bold">ko&apos;rish</span>
+                      </div>
+                      <div className="flex items-center space-x-1 px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
+                        <ShoppingBag className="w-3 h-3 text-emerald-600" />
+                        <span>{streamOrdersCount} ta buyurtma</span>
+                      </div>
                     </div>
                   </div>
 
@@ -396,19 +565,19 @@ export default function StreamsAdminSection({ onSelectProduct }) {
                       </div>
                       <div className="min-w-0">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                          Mahsulot
+                          Biriktirilgan Mahsulot #{resolvedProductId || 1}
                         </span>
                         <p className="text-xs font-extrabold text-slate-900 truncate">
                           {productName}
                         </p>
                         {prod && (
-                          <div className="flex items-center space-x-2 mt-0.5 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px]">
                             <span className="font-bold text-slate-700">
                               ${Number(prod.price).toLocaleString()}
                             </span>
                             {Number(prod.edvirtiser_share) > 0 && (
                               <span className="font-extrabold text-amber-600">
-                                • Bonus: ${Number(prod.edvirtiser_share).toLocaleString()}
+                                • Ulush: ${Number(prod.edvirtiser_share).toLocaleString()}
                               </span>
                             )}
                           </div>
@@ -416,10 +585,13 @@ export default function StreamsAdminSection({ onSelectProduct }) {
                       </div>
                     </div>
 
-                    {stream.product && onSelectProduct && (
+                    {resolvedProductId && onSelectProduct && (
                       <button
                         type="button"
-                        onClick={() => onSelectProduct(stream.product)}
+                        onClick={() => {
+                          handleStreamVisitClick(stream.id);
+                          onSelectProduct(resolvedProductId, stream.id);
+                        }}
                         title="Mahsulotni ko'rish"
                         className="p-2 rounded-xl bg-white hover:bg-emerald-600 text-slate-600 hover:text-white border border-slate-200 transition cursor-pointer shrink-0"
                       >
@@ -438,6 +610,7 @@ export default function StreamsAdminSection({ onSelectProduct }) {
                         href={referralLink}
                         target="_blank"
                         rel="noreferrer"
+                        onClick={() => handleStreamVisitClick(stream.id)}
                         className="text-[10px] font-bold text-emerald-600 hover:underline inline-flex items-center space-x-1"
                       >
                         <span>Ochib ko&apos;rish</span>
@@ -450,6 +623,7 @@ export default function StreamsAdminSection({ onSelectProduct }) {
                         href={referralLink}
                         target="_blank"
                         rel="noreferrer"
+                        onClick={() => handleStreamVisitClick(stream.id)}
                         title="Referal ssilkani yangi oynada ochish"
                         className="flex-1 inline-flex items-center space-x-1.5 text-emerald-400 hover:text-emerald-300 font-mono text-xs px-2 underline underline-offset-4 decoration-emerald-500/60 hover:decoration-emerald-300 truncate transition cursor-pointer"
                       >
@@ -481,12 +655,13 @@ export default function StreamsAdminSection({ onSelectProduct }) {
                     </div>
 
                     {/* Direct product landing link option */}
-                    {stream.product && (
+                    {resolvedProductId && (
                       <div className="flex items-center justify-between px-2 pt-0.5 text-[11px] text-slate-500">
                         <a
                           href={productReferralLink}
                           target="_blank"
                           rel="noreferrer"
+                          onClick={() => handleStreamVisitClick(stream.id)}
                           className="truncate font-mono text-[10px] text-emerald-700 hover:text-emerald-600 underline underline-offset-2 inline-flex items-center space-x-1"
                         >
                           <span className="truncate">{productReferralLink}</span>
@@ -580,6 +755,7 @@ export default function StreamsAdminSection({ onSelectProduct }) {
                           href={buildReferralUrl(createdStream)}
                           target="_blank"
                           rel="noreferrer"
+                          onClick={() => handleStreamVisitClick(createdStream.id)}
                           className="flex-1 inline-flex items-center space-x-1.5 text-emerald-400 hover:text-emerald-300 font-mono text-xs px-2 underline underline-offset-4 decoration-emerald-500/60 hover:decoration-emerald-300 truncate transition cursor-pointer"
                         >
                           <Link2 className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
@@ -650,22 +826,22 @@ export default function StreamsAdminSection({ onSelectProduct }) {
                     >
                       <option value="">— Mahsulotni tanlang —</option>
                       {products.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          #{p.id} • {p.name_uz} — Narxi: ${Number(p.price).toLocaleString()} (Ulush: $
+                        <option key={p.id ?? p.pk} value={p.id ?? p.pk}>
+                          #{p.id ?? p.pk} • {p.name_uz} — Narxi: ${Number(p.price).toLocaleString()} (Ulush: $
                           {Number(p.edvirtiser_share || 0).toLocaleString()})
                         </option>
                       ))}
                     </select>
                   </div>
 
-                  {selectedProductId && productMap[Number(selectedProductId)] && (
+                  {selectedProductId && productMap[selectedProductId] && (
                     <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 flex items-center justify-between text-xs">
                       <div>
                         <p className="font-extrabold text-slate-900">
-                          {productMap[Number(selectedProductId)].name_uz}
+                          {productMap[selectedProductId].name_uz}
                         </p>
                         <p className="text-[11px] text-slate-500">
-                          Sotuv narxi: ${Number(productMap[Number(selectedProductId)].price).toLocaleString()}
+                          Sotuv narxi: ${Number(productMap[selectedProductId].price).toLocaleString()}
                         </p>
                       </div>
                       <div className="text-right">
@@ -673,7 +849,7 @@ export default function StreamsAdminSection({ onSelectProduct }) {
                           Targetolog ulushi
                         </span>
                         <span className="text-sm font-black text-emerald-700">
-                          ${Number(productMap[Number(selectedProductId)].edvirtiser_share || 0).toLocaleString()}
+                          ${Number(productMap[selectedProductId].edvirtiser_share || 0).toLocaleString()}
                         </span>
                       </div>
                     </div>
@@ -692,6 +868,26 @@ export default function StreamsAdminSection({ onSelectProduct }) {
                       className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-hidden focus:border-emerald-500 focus:bg-white"
                     />
                   </div>
+
+                  {affiliatesList.length > 0 && (
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-700">
+                        3. Targetolog (Reklamachi) biriktirish
+                      </label>
+                      <select
+                        value={selectedAffiliate}
+                        onChange={(e) => setSelectedAffiliate(e.target.value)}
+                        className="w-full px-3.5 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-hidden focus:border-emerald-500 focus:bg-white cursor-pointer"
+                      >
+                        <option value="">— Targetologni tanlang —</option>
+                        {affiliatesList.map((aff) => (
+                          <option key={aff.username || aff.id} value={aff.username}>
+                            {aff.username} ({aff.fullName || aff.username})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
                   <div className="pt-2 flex items-center gap-3">
                     <button

@@ -16,9 +16,10 @@ import {
   RefreshCw,
   ArrowUpRight,
   PhoneCall,
+  Share2,
 } from 'lucide-react';
 
-export default function LiderShopDashboard({ onSelectStatus }) {
+export default function LiderShopDashboard({ onSelectStatus, onGoToStreams, onGoToOffers }) {
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [fromDate, setFromDate] = useState('');
@@ -159,14 +160,26 @@ export default function LiderShopDashboard({ onSelectStatus }) {
             </p>
           </div>
 
-          <button
-            onClick={() => fetchStats(fromDate, toDate)}
-            title="Yangilash"
-            className="self-start sm:self-auto flex items-center space-x-2 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer shadow-lg shadow-emerald-600/20"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            <span>Yangilash</span>
-          </button>
+          <div className="self-start sm:self-auto flex flex-wrap items-center gap-2.5">
+            {onGoToStreams && (
+              <button
+                type="button"
+                onClick={onGoToStreams}
+                className="flex items-center space-x-2 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition cursor-pointer shadow-lg shadow-emerald-600/20"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>+ Yangi oqim yaratish</span>
+              </button>
+            )}
+            <button
+              onClick={() => fetchStats(fromDate, toDate)}
+              title="Yangilash"
+              className="flex items-center space-x-2 px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 transition cursor-pointer"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              <span>Yangilash</span>
+            </button>
+          </div>
         </div>
 
         {/* Date Filter Bar inside Hero */}

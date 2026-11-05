@@ -229,7 +229,7 @@ export default function CrmDashboard({ initialTab = 'all' }) {
           <div className="flex items-center space-x-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-widest">
-              Operator, Kuryer va Superadmin Markazi
+              Targetolog, Operator, Kuryer va Superadmin Markazi
             </span>
           </div>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
@@ -401,7 +401,7 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                   <th className="px-5 py-4">Telefon</th>
                   <th className="px-5 py-4">Summa / Tovar</th>
                   <th className="px-5 py-4">Holati</th>
-                  <th className="px-5 py-4">Operator / Kuryer</th>
+                  <th className="px-5 py-4">Targetolog / Operator / Kuryer</th>
                   <th className="px-5 py-4">Sana</th>
                   <th className="px-5 py-4 text-right">Amallar</th>
                 </tr>
@@ -421,6 +421,18 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                   const dateStr = order.created_at
                     ? new Date(order.created_at).toLocaleDateString()
                     : 'N/A';
+                  const isTargetologOrder = Boolean(
+                    order.stream ||
+                      order.stream_id ||
+                      order.stream_name ||
+                      order.affiliate_username ||
+                      order.affiliate
+                  );
+                  const targetologShare = isTargetologOrder
+                    ? parseFloat(order.edvirtiser_share) ||
+                      parseFloat(order.advertiser_share) ||
+                      Math.round((parseFloat(order.price) || 0) * 0.15)
+                    : 0;
 
                   return (
                     <tr key={order.pk || order.id} className="hover:bg-slate-50/80 transition-colors">
@@ -448,10 +460,17 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                       </td>
 
                       <td className="px-5 py-4">
-                        <div>
-                          <span className="font-black text-slate-900 text-sm">
-                            ${Number(order.price).toLocaleString()}
-                          </span>
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-black text-slate-900 text-sm">
+                              ${Number(order.price).toLocaleString()}
+                            </span>
+                            {isTargetologOrder && targetologShare > 0 && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-extrabold text-[10px]">
+                                Targetolog ulushi: ${Number(targetologShare).toLocaleString()}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] text-slate-400 font-medium">
                             {order.product_name || `Tovar #${order.product || "Noma'lum"}`}
                             {order.stream_name
@@ -488,6 +507,23 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                       </td>
 
                       <td className="px-5 py-4 text-slate-600 space-y-1">
+                        {isTargetologOrder && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="text-[11px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-1 rounded-lg inline-flex items-center gap-1.5">
+                              <span>
+                                Targetolog:{' '}
+                                {order.affiliate_username ||
+                                  order.stream_name ||
+                                  `Oqim #${order.stream}`}
+                              </span>
+                              {targetologShare > 0 && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-purple-600 text-white text-[10px] font-extrabold">
+                                  Ulush: ${Number(targetologShare).toLocaleString()}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
                         {(order.operator_username || order.operator) && (
                           <div className="text-[11px] font-semibold text-slate-700">
                             Op: {order.operator_username || `#${order.operator}`}
@@ -499,7 +535,11 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                             <span>{order.courier_username || `Kuryer #${order.courier}`}</span>
                           </span>
                         ) : (
-                          !order.operator && !order.operator_username && (
+                          !order.operator &&
+                          !order.operator_username &&
+                          !order.stream &&
+                          !order.stream_name &&
+                          !order.affiliate_username && (
                             <span className="text-slate-400 text-[11px]">Biriktirilmagan</span>
                           )
                         )}

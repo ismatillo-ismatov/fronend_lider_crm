@@ -1,6 +1,11 @@
 import api, { publicApi } from './api.js';
 import { getAuthItem, getBridgeAccessToken } from '../utils/authStorage.js';
 import { usersService } from './usersService.js';
+import {
+  getMappedProductForStream,
+  getStreamMetadataById,
+  productsService,
+} from './productsService.js';
 
 const ORDERS_CACHE_KEY = 'lider_crm_orders_cache';
 const ORDERS_OVERRIDES_KEY = 'lider_crm_order_overrides';
@@ -71,20 +76,21 @@ function getCachedProductsMap() {
 async function ensureProductsMap() {
   const existing = getCachedProductsMap();
   try {
-    const res = await publicApi.get('/api/products/products/');
-    const list = Array.isArray(res.data)
-      ? res.data
-      : Array.isArray(res.data?.results)
-      ? res.data.results
+    const data = await productsService.getProducts();
+    const list = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.results)
+      ? data.results
       : [];
     if (list.length > 0) {
       const map = { ...existing };
       list.forEach((p) => {
-        if (p?.id) {
-          map[String(p.id)] = {
+        const pid = p?.id ?? p?.pk;
+        if (pid) {
+          map[String(pid)] = {
             price: parseFloat(p.price) || 0,
             edvirtiser_share: parseFloat(p.edvirtiser_share) || 0,
-            name_uz: p.name_uz || '',
+            name_uz: p.name_uz || p.name || '',
           };
         }
       });
@@ -102,25 +108,87 @@ function enrichOrderWithOverrideAndProduct(order, overridesMap = {}, productsMap
   const id = order.id ?? order.pk;
   const key = id !== undefined && id !== null ? String(id) : null;
   const override = key ? overridesMap[key] || {} : {};
-  const prodInfo = order.product ? productsMap[String(order.product)] || {} : {};
 
   const merged = {
     ...order,
     ...override,
   };
 
+  const rawStream = merged.stream ?? merged.stream_id;
+  const streamId =
+    rawStream && typeof rawStream === 'object'
+      ? rawStream.id ?? rawStream.pk
+      : rawStream;
+  if (streamId !== undefined && streamId !== null && streamId !== '') {
+    merged.stream = streamId;
+  }
+
+  const sMeta = streamId ? getStreamMetadataById(streamId) : null;
+  if (sMeta) {
+    if (!merged.stream_name && sMeta.name) {
+      merged.stream_name = sMeta.name;
+    }
+    if (
+      !merged.affiliate_username &&
+      (sMeta.affiliate_username || sMeta.owner_username || sMeta.username)
+    ) {
+      merged.affiliate_username =
+        sMeta.affiliate_username || sMeta.owner_username || sMeta.username;
+    }
+  } else if (rawStream && typeof rawStream === 'object') {
+    if (!merged.stream_name && rawStream.name) {
+      merged.stream_name = rawStream.name;
+    }
+    const objAffiliate =
+      rawStream.affiliate_username || rawStream.owner_username || rawStream.username;
+    if (!merged.affiliate_username && objAffiliate) {
+      merged.affiliate_username = objAffiliate;
+    }
+  }
+
+  const rawProd =
+    merged.product ??
+    sMeta?.product ??
+    (streamId ? getMappedProductForStream(streamId) : null);
+  const prodId =
+    rawProd && typeof rawProd === 'object' ? rawProd.id ?? rawProd.pk : rawProd;
+
+  if (prodId !== undefined && prodId !== null && prodId !== '') {
+    merged.product = prodId;
+  }
+
+  let prodInfo = prodId ? productsMap[String(prodId)] || null : null;
+  if (!prodInfo && merged.product_name) {
+    const lowerName = String(merged.product_name).trim().toLowerCase();
+    prodInfo =
+      Object.values(productsMap).find(
+        (p) => String(p?.name_uz || '').trim().toLowerCase() === lowerName
+      ) || null;
+  }
+
   const numericPrice =
     parseFloat(override.price) ||
     parseFloat(order.price) ||
-    parseFloat(prodInfo.price) ||
+    (rawProd && typeof rawProd === 'object' ? parseFloat(rawProd.price) : 0) ||
+    parseFloat(prodInfo?.price) ||
     0;
 
   merged.price = numericPrice > 0 ? String(numericPrice) : order.price || '0';
-  if (!merged.product_name && prodInfo.name_uz) {
+  if (!merged.product_name && prodInfo?.name_uz) {
     merged.product_name = prodInfo.name_uz;
   }
-  if (!merged.edvirtiser_share && prodInfo.edvirtiser_share) {
-    merged.edvirtiser_share = prodInfo.edvirtiser_share;
+
+  const shareVal =
+    parseFloat(override.edvirtiser_share) ||
+    parseFloat(order.edvirtiser_share) ||
+    parseFloat(order.advertiser_share) ||
+    parseFloat(order.targetolog_share) ||
+    (rawProd && typeof rawProd === 'object' ? parseFloat(rawProd.edvirtiser_share) : 0) ||
+    parseFloat(prodInfo?.edvirtiser_share) ||
+    0;
+
+  if (shareVal > 0) {
+    merged.edvirtiser_share = shareVal;
   }
 
   return merged;
@@ -270,25 +338,62 @@ export const ordersService = {
     } catch (err) {
       const status = err.response?.status;
       if (status === 401 || status === 403) {
-        const response = await api.post('/api/orders/orders/', orderData);
-        created = response.data;
+        try {
+          const response = await api.post('/api/orders/orders/', orderData);
+          created = response.data;
+        } catch (innerErr) {
+          if (innerErr.response?.status === 400 && orderData.stream) {
+            const { stream: _ignored, ...withoutStream } = orderData;
+            const retryRes = await api.post('/api/orders/orders/', withoutStream);
+            created = retryRes.data;
+          } else {
+            throw innerErr;
+          }
+        }
+      } else if (status === 400 && orderData.stream) {
+        const { stream: _ignored, ...withoutStream } = orderData;
+        const retryRes = await publicApi.post('/api/orders/orders/', withoutStream);
+        created = retryRes.data;
       } else {
         throw err;
       }
     }
 
+    const streamMeta = orderData.stream ? getStreamMetadataById(orderData.stream) : null;
+    const productsMap = getCachedProductsMap();
+    const prodInfo = orderData.product ? productsMap[String(orderData.product)] : null;
+    const resolvedShare =
+      parseFloat(orderData.edvirtiser_share) ||
+      parseFloat(prodInfo?.edvirtiser_share) ||
+      0;
+
     const id = created?.id ?? created?.pk;
     if (id !== undefined && id !== null) {
       const initialFields = {
+        ...(orderData.product ? { product: orderData.product } : {}),
         ...(orderData.price ? { price: String(orderData.price) } : {}),
         ...(orderData.product_name ? { product_name: orderData.product_name } : {}),
+        ...(resolvedShare > 0 ? { edvirtiser_share: resolvedShare } : {}),
+        ...(orderData.stream ? { stream: orderData.stream } : {}),
+        ...(streamMeta?.name ? { stream_name: streamMeta.name } : {}),
+        ...(streamMeta?.affiliate_username || streamMeta?.owner_username || streamMeta?.username
+          ? {
+              affiliate_username:
+                streamMeta.affiliate_username ||
+                streamMeta.owner_username ||
+                streamMeta.username,
+            }
+          : {}),
         status: created.status || orderData.status || 'new',
       };
       saveOrderOverride(id, initialFields);
-      const productsMap = getCachedProductsMap();
       const merged = mergeOrdersIntoCache([{ ...orderData, ...created, ...initialFields }], productsMap);
+      if (orderData.stream) {
+        productsService.recordStreamVisit(orderData.stream).catch(() => null);
+      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('orders:updated'));
+        window.dispatchEvent(new CustomEvent('streams:updated'));
       }
       return merged.find((o) => String(o.id ?? o.pk) === String(id)) || { ...created, ...initialFields };
     }
@@ -304,7 +409,10 @@ export const ordersService = {
       }
     });
 
-    const productsMap = await ensureProductsMap();
+    const [productsMap] = await Promise.all([
+      ensureProductsMap(),
+      productsService.getStreams({ all: true }).catch(() => []),
+    ]);
 
     try {
       // Backenddan hamma buyurtmalarni olib, status/search filtrni aniq va sinxron ravishda qo'llaymiz
