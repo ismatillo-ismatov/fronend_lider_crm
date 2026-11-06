@@ -24,6 +24,11 @@ const ROLE_META = {
     badge: 'bg-purple-50 text-purple-700 border-purple-200',
     icon: Megaphone,
   },
+  affiliete: {
+    label: 'Targetolog / Reklamachi',
+    badge: 'bg-purple-50 text-purple-700 border-purple-200',
+    icon: Megaphone,
+  },
   operator: {
     label: 'Operator',
     badge: 'bg-blue-50 text-blue-700 border-blue-200',
@@ -48,17 +53,17 @@ const ROLE_META = {
 
 const APPROVAL_META = {
   pending: {
-    label: 'pending (Kutmoqda)',
+    label: 'Tasdiqlash kutmoqda (pending)',
     cls: 'bg-amber-50 text-amber-700 border-amber-200',
     icon: Clock,
   },
   approved: {
-    label: 'approved (Tasdiqlangan)',
+    label: 'Tasdiqlandi (approved)',
     cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     icon: CheckCircle2,
   },
   rejected: {
-    label: 'rejected (Rad etilgan)',
+    label: 'Rad etildi (rejected)',
     cls: 'bg-red-50 text-red-700 border-red-200',
     icon: XCircle,
   },
@@ -81,17 +86,27 @@ export default function UsersApprovalAdminSection({
     setRoleFilter(defaultRole);
   }, [defaultRole]);
 
-  const fetchUsers = async (customStatus = approvalTab, customRole = roleFilter) => {
-    setLoading(true);
+  const fetchUsers = async (
+    customStatus = approvalTab,
+    customRole = roleFilter,
+    force = false,
+    silent = false
+  ) => {
+    if (!silent) {
+      setLoading(true);
+    }
     try {
       const data = await usersService.getUsers({
         role: customRole !== 'all' ? customRole : undefined,
+        ...(force ? { _force: true } : {}),
       });
       setUsers(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   };
 
@@ -99,22 +114,56 @@ export default function UsersApprovalAdminSection({
     fetchUsers(approvalTab, roleFilter);
   }, [roleFilter]);
 
+  useEffect(() => {
+    const refreshSilently = () => {
+      fetchUsers(approvalTab, roleFilter, true, true);
+    };
+    const handleStorage = (e) => {
+      if (!e || e.key === 'lider_crm_users_sync') {
+        refreshSilently();
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshSilently();
+      }
+    };
+
+    window.addEventListener('users:updated', refreshSilently);
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('focus', refreshSilently);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.removeEventListener('users:updated', refreshSilently);
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('focus', refreshSilently);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [approvalTab, roleFilter]);
+
   const handleApprove = async (u) => {
     const uid = u.id || u.pk || u.username;
     setProcessingId(uid);
     setActionBanner(null);
     try {
       await usersService.approveUser(u);
+      await fetchUsers(approvalTab, roleFilter, true, true);
       setActionBanner({
         type: 'success',
-        text: `${u.username} (#${u.id}) muvaffaqiyatli tasdiqlandi (POST /api/users/${u.id}/approve/)!`,
+        text: `${u.username} (#${u.id || uid}) muvaffaqiyatli tasdiqlandi!`,
       });
-      await fetchUsers(approvalTab, roleFilter);
     } catch (err) {
       console.error(err);
+      const errMsg =
+        err?.response?.data?.detail ||
+        err?.response?.data?.error ||
+        err?.response?.data?.message ||
+        err?.message ||
+        "Foydalanuvchini tasdiqlashda xatolik yuz berdi.";
       setActionBanner({
         type: 'error',
-        text: "Foydalanuvchini tasdiqlashda xatolik yuz berdi.",
+        text: errMsg,
       });
     } finally {
       setProcessingId(null);
@@ -127,16 +176,22 @@ export default function UsersApprovalAdminSection({
     setActionBanner(null);
     try {
       await usersService.rejectUser(u);
+      await fetchUsers(approvalTab, roleFilter, true, true);
       setActionBanner({
         type: 'error',
-        text: `${u.username} (#${u.id}) so'rovi rad etildi (POST /api/users/${u.id}/reject/).`,
+        text: `${u.username} (#${u.id || uid}) rad etildi.`,
       });
-      await fetchUsers(approvalTab, roleFilter);
     } catch (err) {
       console.error(err);
+      const errMsg =
+        err?.response?.data?.detail ||
+        err?.response?.data?.error ||
+        err?.response?.data?.message ||
+        err?.message ||
+        "Foydalanuvchini rad etishda xatolik yuz berdi.";
       setActionBanner({
         type: 'error',
-        text: "Foydalanuvchini rad etishda xatolik yuz berdi.",
+        text: errMsg,
       });
     } finally {
       setProcessingId(null);
@@ -145,6 +200,7 @@ export default function UsersApprovalAdminSection({
 
   const getEffectiveStatus = (u) => {
     if (u.approval_status === 'rejected' || u.status === 'rejected') return 'rejected';
+    if (u.approval_status === 'approved' || u.status === 'approved') return 'approved';
     if (
       u.approval_status === 'pending' ||
       u.status === 'pending' ||
@@ -213,7 +269,7 @@ export default function UsersApprovalAdminSection({
 
           <button
             type="button"
-            onClick={() => fetchUsers(approvalTab, roleFilter)}
+            onClick={() => fetchUsers(approvalTab, roleFilter, true)}
             className="p-2.5 bg-slate-900 hover:bg-emerald-600 text-white rounded-xl transition cursor-pointer"
             title="Yangilash"
           >
@@ -287,6 +343,17 @@ export default function UsersApprovalAdminSection({
           );
         })}
       </div>
+
+      {users.length === 1 && users[0]?.role !== 'admin' && roleFilter === 'all' && (
+        <div className="p-4 rounded-2xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-semibold space-y-1">
+          <p className="font-extrabold">
+            Diqqat: Backend `/api/users/` faqat 1 ta foydalanuvchini (`{users[0]?.username}`, roli: `{users[0]?.role}`) qaytardi!
+          </p>
+          <p>
+            Django Admin (`http://localhost:8000/admin/users/user/`) da <strong>{users[0]?.username}</strong> hisobining <strong>Foydalanuvchi roli</strong> ustuni <strong>Operator</strong> va <strong>Tasdiqlash holati</strong> ustuni <strong>Tasdiqlash kutmoqda</strong> bo&apos;lib qolgan. Django Admin orqali <strong>{users[0]?.username}</strong> rolini <strong>Admin</strong> va holatini <strong>Tasdiqlangan</strong> qilib saqlang (yoki <strong>admin</strong> hisobi bilan tizimga kiring) — shunda backend barcha 22 ta foydalanuvchini yuboradi.
+          </p>
+        </div>
+      )}
 
       {actionBanner && (
         <div
@@ -404,34 +471,42 @@ export default function UsersApprovalAdminSection({
                           className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${stInfo.cls}`}
                         >
                           <StIcon className="w-3.5 h-3.5" />
-                          <span>{u.approval_status || effStatus}</span>
+                          <span>{stInfo.label}</span>
                         </span>
                       </td>
                       <td className="px-5 py-4 text-right">
-                        {effStatus === 'rejected' ? (
+                        {u.role === 'admin' ? (
+                          <span className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+                            <Shield className="w-3.5 h-3.5" />
+                            <span>Superadmin</span>
+                          </span>
+                        ) : effStatus === 'rejected' ? (
                           <span className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-red-50 text-red-600 border border-red-200 text-xs font-bold">
                             <XCircle className="w-3.5 h-3.5" />
                             <span>Rad etilgan</span>
                           </span>
+                        ) : effStatus === 'approved' ? (
+                          <span className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Tasdiqlandi</span>
+                          </span>
                         ) : (
                           <div className="inline-flex items-center space-x-2">
-                            {effStatus === 'pending' && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => handleApprove(u)}
-                                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold rounded-xl text-xs shadow-xs transition cursor-pointer"
-                              >
-                                ✅ Tasdiqlash
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleApprove(u)}
+                              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold rounded-xl text-xs shadow-xs transition cursor-pointer"
+                            >
+                              {isBusy ? 'Yuklanmoqda...' : '✅ Tasdiqlash'}
+                            </button>
                             <button
                               type="button"
                               disabled={isBusy}
                               onClick={() => handleReject(u)}
                               className="px-3.5 py-2 bg-red-50 hover:bg-red-100 disabled:opacity-50 text-red-700 border border-red-200 font-extrabold rounded-xl text-xs transition cursor-pointer"
                             >
-                              ❌ Rad etish
+                              {isBusy ? '...' : '❌ Rad etish'}
                             </button>
                           </div>
                         )}

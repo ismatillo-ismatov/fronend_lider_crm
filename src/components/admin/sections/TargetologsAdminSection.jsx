@@ -52,18 +52,30 @@ export default function TargetologsAdminSection({
     };
 
     loadData();
+    const handleStorage = (e) => {
+      if (
+        !e ||
+        e.key === 'lider_crm_sync_signal' ||
+        e.key === 'lider_crm_order_overrides' ||
+        e.key === 'lider_crm_users_sync'
+      ) {
+        loadData();
+      }
+    };
+    window.addEventListener('users:updated', loadData);
     window.addEventListener('streams:updated', loadData);
     window.addEventListener('orders:updated', loadData);
-    window.addEventListener('storage', loadData);
+    window.addEventListener('storage', handleStorage);
     window.addEventListener('focus', loadData);
     return () => {
       mounted = false;
+      window.removeEventListener('users:updated', loadData);
       window.removeEventListener('streams:updated', loadData);
       window.removeEventListener('orders:updated', loadData);
-      window.removeEventListener('storage', loadData);
+      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('focus', loadData);
     };
-  }, [orders]);
+  }, []);
 
   const targetologsMap = {};
 
@@ -364,13 +376,39 @@ export default function TargetologsAdminSection({
                       ${t.earnedBonus.toLocaleString()}
                     </td>
                     <td className="px-5 py-4 text-right">
-                      <button
-                        type="button"
-                        onClick={onSelectOrder}
-                        className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white font-bold rounded-xl text-xs transition cursor-pointer"
-                      >
-                        Buyurtmalari
-                      </button>
+                      <div className="inline-flex items-center space-x-2">
+                        {st === 'pending' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              usersService
+                                .approveUser({
+                                  id: t.id,
+                                  username: t.username,
+                                  role: 'affiliate',
+                                })
+                                .then(() =>
+                                  usersService
+                                    .getUsers({ role: 'affiliate', _force: true })
+                                    .then((list) =>
+                                      setRegisteredAffiliates(Array.isArray(list) ? list : [])
+                                    )
+                                )
+                                .catch((err) => console.error(err))
+                            }
+                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition cursor-pointer"
+                          >
+                            ✅ Tasdiqlash
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={onSelectOrder}
+                          className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white font-bold rounded-xl text-xs transition cursor-pointer"
+                        >
+                          Buyurtmalari
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

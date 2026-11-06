@@ -28,12 +28,27 @@ function getOrdersCache() {
   }
 }
 
-function saveOrdersCache(list) {
+function setLocalJsonIfChanged(key, value) {
   try {
-    localStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(list));
+    const nextJson = JSON.stringify(value);
+    if (localStorage.getItem(key) !== nextJson) {
+      localStorage.setItem(key, nextJson);
+    }
   } catch {
     // ignore storage errors
   }
+}
+
+function emitCrossTabSyncSignal() {
+  try {
+    localStorage.setItem('lider_crm_sync_signal', String(Date.now()));
+  } catch {
+    // ignore
+  }
+}
+
+function saveOrdersCache(list) {
+  setLocalJsonIfChanged(ORDERS_CACHE_KEY, list);
 }
 
 function getOrderOverrides() {
@@ -73,34 +88,58 @@ function getCachedProductsMap() {
   }
 }
 
+let lastProductsMapFetchAt = 0;
+let inFlightProductsMapPromise = null;
+let inFlightOrdersPromise = null;
+let lastOrdersFetchAt = 0;
+let lastMergedOrdersMemory = null;
+
 async function ensureProductsMap() {
   const existing = getCachedProductsMap();
-  try {
-    const data = await productsService.getProducts();
-    const list = Array.isArray(data)
-      ? data
-      : Array.isArray(data?.results)
-      ? data.results
-      : [];
-    if (list.length > 0) {
-      const map = { ...existing };
-      list.forEach((p) => {
-        const pid = p?.id ?? p?.pk;
-        if (pid) {
-          map[String(pid)] = {
-            price: parseFloat(p.price) || 0,
-            edvirtiser_share: parseFloat(p.edvirtiser_share) || 0,
-            name_uz: p.name_uz || p.name || '',
-          };
-        }
-      });
-      localStorage.setItem(PRODUCTS_MAP_CACHE_KEY, JSON.stringify(map));
-      return map;
-    }
-  } catch {
-    // ignore
+  const hasExisting = Object.keys(existing).length > 0;
+  const now = Date.now();
+
+  if (hasExisting && now - lastProductsMapFetchAt < 30000) {
+    return existing;
   }
-  return existing;
+
+  if (inFlightProductsMapPromise) {
+    return inFlightProductsMapPromise;
+  }
+
+  inFlightProductsMapPromise = (async () => {
+    try {
+      const data = await productsService.getProducts();
+      lastProductsMapFetchAt = Date.now();
+      const list = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.results)
+        ? data.results
+        : [];
+      if (list.length > 0) {
+        const map = { ...existing };
+        list.forEach((p) => {
+          const pid = p?.id ?? p?.pk;
+          if (pid) {
+            map[String(pid)] = {
+              price: parseFloat(p.price) || 0,
+              edvirtiser_share: parseFloat(p.edvirtiser_share) || 0,
+              name_uz: p.name_uz || p.name || '',
+            };
+          }
+        });
+        setLocalJsonIfChanged(PRODUCTS_MAP_CACHE_KEY, map);
+        return map;
+      }
+    } catch {
+      // ignore
+    } finally {
+      inFlightProductsMapPromise = null;
+    }
+    return existing;
+  })();
+
+  return hasExisting ? existing : inFlightProductsMapPromise;
 }
 
 function enrichOrderWithOverrideAndProduct(order, overridesMap = {}, productsMap = {}) {
@@ -388,9 +427,12 @@ export const ordersService = {
       };
       saveOrderOverride(id, initialFields);
       const merged = mergeOrdersIntoCache([{ ...orderData, ...created, ...initialFields }], productsMap);
+      lastMergedOrdersMemory = merged;
+      lastOrdersFetchAt = Date.now();
       if (orderData.stream) {
         productsService.recordStreamVisit(orderData.stream).catch(() => null);
       }
+      emitCrossTabSyncSignal();
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('orders:updated'));
         window.dispatchEvent(new CustomEvent('streams:updated'));
@@ -409,28 +451,51 @@ export const ordersService = {
       }
     });
 
-    const [productsMap] = await Promise.all([
-      ensureProductsMap(),
-      productsService.getStreams({ all: true }).catch(() => []),
-    ]);
-
-    try {
-      // Backenddan hamma buyurtmalarni olib, status/search filtrni aniq va sinxron ravishda qo'llaymiz
-      const response = await api.get('/api/orders/orders/');
-      const rawList = Array.isArray(response.data)
-        ? response.data
-        : Array.isArray(response.data?.results)
-        ? response.data.results
-        : [];
-      const mergedAll = mergeOrdersIntoCache(rawList, productsMap);
-      return filterOrdersList(mergedAll, cleanParams);
-    } catch (err) {
-      const cached = mergeOrdersIntoCache([], productsMap);
-      if (cached.length > 0 || getAuthItem('is_approved_local_session') === 'true') {
-        return filterOrdersList(cached, cleanParams);
-      }
-      throw err;
+    const now = Date.now();
+    if (lastMergedOrdersMemory && now - lastOrdersFetchAt < 1500) {
+      return filterOrdersList(lastMergedOrdersMemory, cleanParams);
     }
+
+    if (!inFlightOrdersPromise) {
+      inFlightOrdersPromise = (async () => {
+        const productsMap = await ensureProductsMap();
+        try {
+          const response = await api.get('/api/orders/orders/');
+          const rawList = Array.isArray(response.data)
+            ? response.data
+            : Array.isArray(response.data?.results)
+            ? response.data.results
+            : [];
+          const mergedAll = mergeOrdersIntoCache(rawList, productsMap);
+          lastMergedOrdersMemory = mergedAll;
+          lastOrdersFetchAt = Date.now();
+          return mergedAll;
+        } catch {
+          try {
+            const pubRes = await publicApi.get('/api/orders/orders/');
+            const pubList = Array.isArray(pubRes.data)
+              ? pubRes.data
+              : Array.isArray(pubRes.data?.results)
+              ? pubRes.data.results
+              : [];
+            const mergedAll = mergeOrdersIntoCache(pubList, productsMap);
+            lastMergedOrdersMemory = mergedAll;
+            lastOrdersFetchAt = Date.now();
+            return mergedAll;
+          } catch {
+            const cached = mergeOrdersIntoCache([], productsMap);
+            lastMergedOrdersMemory = cached;
+            lastOrdersFetchAt = Date.now();
+            return cached;
+          }
+        } finally {
+          inFlightOrdersPromise = null;
+        }
+      })();
+    }
+
+    const allOrders = await inFlightOrdersPromise;
+    return filterOrdersList(allOrders, cleanParams);
   },
 
   // Dashboard statistikasi va moliyaviy balanslar (GET /api/orders/dashboard/?from_date=...&to_date=...)
@@ -443,28 +508,7 @@ export const ordersService = {
     });
 
     const orders = await ordersService.getOrders(cleanParams).catch(() => []);
-    const computed = computeStatsAndFinancesFromOrders(orders);
-
-    try {
-      const response = await api.get('/api/orders/dashboard/', { params: cleanParams });
-      const bFin = response.data?.finances || {};
-      return {
-        statistics: computed.statistics,
-        finances: {
-          ...computed.finances,
-          main_balance:
-            Math.max(Number(bFin.main_balance ?? bFin.main_balances ?? 0), computed.finances.main_balance),
-          main_balances:
-            Math.max(Number(bFin.main_balance ?? bFin.main_balances ?? 0), computed.finances.main_balance),
-          hold_balance:
-            Math.max(Number(bFin.hold_balance ?? 0), computed.finances.hold_balance),
-          paid_amount: Number(bFin.paid_amount ?? 0),
-          pending_payouts: Number(bFin.pending_payouts ?? 0),
-        },
-      };
-    } catch {
-      return computed;
-    }
+    return computeStatsAndFinancesFromOrders(orders);
   },
 
   // Buyurtma holatini yoki kuryerini o'zgartirish (PATCH)
@@ -572,6 +616,9 @@ export const ordersService = {
       ...extraMeta,
     };
     const mergedAll = mergeOrdersIntoCache([enriched], productsMap);
+    lastMergedOrdersMemory = mergedAll;
+    lastOrdersFetchAt = Date.now();
+    emitCrossTabSyncSignal();
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('orders:updated'));

@@ -8,11 +8,34 @@ export default function OperatorsAdminSection({ orders = [], onSelectOrder }) {
   const [registeredOperators, setRegisteredOperators] = useState([]);
 
   useEffect(() => {
-    usersService
-      .getUsers({ role: 'operator' })
-      .then((list) => setRegisteredOperators(Array.isArray(list) ? list : []))
-      .catch(() => {});
-  }, [orders]);
+    let mounted = true;
+    const loadOperators = () => {
+      usersService
+        .getUsers({ role: 'operator' })
+        .then((list) => {
+          if (mounted) {
+            setRegisteredOperators(Array.isArray(list) ? list : []);
+          }
+        })
+        .catch(() => {});
+    };
+
+    loadOperators();
+    const handleStorage = (e) => {
+      if (!e || e.key === 'lider_crm_users_sync') {
+        loadOperators();
+      }
+    };
+    window.addEventListener('users:updated', loadOperators);
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('focus', loadOperators);
+    return () => {
+      mounted = false;
+      window.removeEventListener('users:updated', loadOperators);
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('focus', loadOperators);
+    };
+  }, []);
 
   const operatorsMap = {};
 
@@ -153,6 +176,8 @@ export default function OperatorsAdminSection({ orders = [], onSelectOrder }) {
             <tbody className="divide-y divide-slate-100">
               {operatorsList.map((op) => {
                 const isApproved = op.approvalStatus === 'approved';
+                const isRejected = op.approvalStatus === 'rejected';
+                const isPending = op.approvalStatus === 'pending' || (!isApproved && !isRejected);
                 return (
                   <tr key={op.username} className="hover:bg-slate-50/80 transition-colors">
                     <td className="px-5 py-4 font-extrabold text-slate-900">#{op.id}</td>
@@ -188,6 +213,11 @@ export default function OperatorsAdminSection({ orders = [], onSelectOrder }) {
                           <CheckCircle className="w-3 h-3 text-emerald-600" />
                           <span>Faol</span>
                         </span>
+                      ) : isRejected ? (
+                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-red-50 text-red-700 text-[11px] font-bold border border-red-200">
+                          <Clock className="w-3 h-3 text-red-600" />
+                          <span>Rad etilgan</span>
+                        </span>
                       ) : (
                         <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 text-[11px] font-bold border border-amber-200">
                           <Clock className="w-3 h-3 text-amber-600" />
@@ -213,13 +243,35 @@ export default function OperatorsAdminSection({ orders = [], onSelectOrder }) {
                       {op.canceledOrders} ta
                     </td>
                     <td className="px-5 py-4 text-right">
-                      <button
-                        type="button"
-                        onClick={onSelectOrder}
-                        className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white font-bold rounded-xl text-xs transition cursor-pointer"
-                      >
-                        Buyurtmalari
-                      </button>
+                      <div className="inline-flex items-center space-x-2">
+                        {isPending && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              usersService
+                                .approveUser({ id: op.id, username: op.username, role: 'operator' })
+                                .then(() =>
+                                  usersService
+                                    .getUsers({ role: 'operator', _force: true })
+                                    .then((list) =>
+                                      setRegisteredOperators(Array.isArray(list) ? list : [])
+                                    )
+                                )
+                                .catch((err) => console.error(err))
+                            }
+                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition cursor-pointer"
+                          >
+                            ✅ Tasdiqlash
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={onSelectOrder}
+                          className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white font-bold rounded-xl text-xs transition cursor-pointer"
+                        >
+                          Buyurtmalari
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

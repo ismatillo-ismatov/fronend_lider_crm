@@ -49,20 +49,11 @@ export default function CrmDashboard({ initialTab = 'all' }) {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const [ordersData, dashData] = await Promise.all([
-        ordersService.getOrders({
-          from_date: fromDate,
-          to_date: toDate,
-        }),
-        ordersService.getDashboardStats({
-          from_date: fromDate,
-          to_date: toDate,
-        }).catch(() => null),
-      ]);
+      const ordersData = await ordersService.getOrders({
+        from_date: fromDate,
+        to_date: toDate,
+      });
       setOrders(Array.isArray(ordersData) ? ordersData : []);
-      if (dashData) {
-        setDashboardData(dashData);
-      }
     } catch (err) {
       console.error(err);
       if (err.response?.status === 401) {
@@ -79,17 +70,22 @@ export default function CrmDashboard({ initialTab = 'all' }) {
     if (isAuthenticated) {
       fetchOrders();
     }
-  }, [isAuthenticated, user?.token, fromDate, toDate]);
+  }, [isAuthenticated, user?.username, fromDate, toDate]);
 
   useEffect(() => {
     if (!isAuthenticated) return undefined;
     const handleSync = () => fetchOrders(true);
+    const handleStorage = (e) => {
+      if (!e || e.key === 'lider_crm_sync_signal' || e.key === 'lider_crm_order_overrides') {
+        fetchOrders(true);
+      }
+    };
     window.addEventListener('orders:updated', handleSync);
-    window.addEventListener('storage', handleSync);
+    window.addEventListener('storage', handleStorage);
     window.addEventListener('focus', handleSync);
     return () => {
       window.removeEventListener('orders:updated', handleSync);
-      window.removeEventListener('storage', handleSync);
+      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('focus', handleSync);
     };
   }, [isAuthenticated, fromDate, toDate]);

@@ -11,6 +11,7 @@ const ENDPOINTS = [
 const LOCAL_PAYMENTS_KEY = 'lider_crm_payment_requests_registry';
 
 let resolvedEndpoint = null;
+let backendPaymentsUnsupported = false;
 
 function readLocalPayments() {
   try {
@@ -31,10 +32,17 @@ function writeLocalPayments(list) {
 }
 
 async function callWithFallback(method, pathSuffix = '', data = null, config = {}) {
+  if (backendPaymentsUnsupported) {
+    const notFoundErr = new Error('Payments endpoint not supported');
+    notFoundErr.response = { status: 404 };
+    throw notFoundErr;
+  }
+
   const candidates = resolvedEndpoint
     ? [resolvedEndpoint, ...ENDPOINTS.filter((e) => e !== resolvedEndpoint)]
     : ENDPOINTS;
   let lastError = null;
+  let all404 = true;
 
   for (const base of candidates) {
     const url = `${base}${pathSuffix}`;
@@ -52,8 +60,12 @@ async function callWithFallback(method, pathSuffix = '', data = null, config = {
       if (err.response?.status === 404) {
         continue;
       }
+      all404 = false;
       throw err;
     }
+  }
+  if (all404) {
+    backendPaymentsUnsupported = true;
   }
   throw lastError;
 }

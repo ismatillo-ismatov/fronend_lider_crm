@@ -82,7 +82,12 @@ export default function LoginModal() {
     } catch (err) {
       console.error(err);
       const msg = err.customMessage || extractAuthErrorMessage(err, username);
-      setError(msg);
+      if (err.isPendingApproval || String(msg).toLowerCase().includes('tasdiqlanmagan')) {
+        setRegistrationNotice(msg);
+        setError('');
+      } else {
+        setError(msg);
+      }
     } finally {
       setLoading(false);
     }

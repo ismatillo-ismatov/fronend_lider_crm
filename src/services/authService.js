@@ -1,4 +1,4 @@
-import api, { ensureFreshAccessToken, publicApi } from './api.js';
+import { ensureFreshAccessToken, publicApi } from './api.js';
 import { usersService } from './usersService.js';
 import {
   clearAllAuthStorage,
@@ -19,7 +19,7 @@ export function normalizeRole(role, username = '', isSuperuser = false) {
 
   if (r === 'oprator' || r === 'operator') return 'operator';
   if (r === 'courier' || r === 'kuryer') return 'courier';
-  if (r === 'affiliate' || r === 'targetolog') return 'affiliate';
+  if (r === 'affiliate' || r === 'affiliete' || r === 'targetolog') return 'affiliate';
   if (r === 'admin' || r === 'superadmin' || r === 'superuser' || r === 'staff') {
     return 'admin';
   }
@@ -54,6 +54,7 @@ function detectNonAdminKeywordRole(username) {
   }
   if (
     lower.includes('affiliate') ||
+    lower.includes('affiliete') ||
     lower.includes('target') ||
     lower.includes('reklama')
   ) {
@@ -67,30 +68,26 @@ function resolveAccountRole({
   username,
   jwtClaims,
   isSuperuserFlag = false,
-  isLocalSession = false,
   localUser = null,
 }) {
   const cleanUsername = String(username || '').trim();
 
-  // 1. Aniq operator/courier/affiliate keyword bo'lsa (masalan madina, operator_*, kuryer_*, target_*)
+  // 1. Aniq operator/courier/affiliate keyword bo'lsa (masalan madina)
   const nonAdminKeyword = detectNonAdminKeywordRole(cleanUsername);
   if (nonAdminKeyword === 'operator' && cleanUsername.toLowerCase() === 'madina') {
     return 'operator';
   }
 
-  // 2. Agar lokal ro'yxatdan o'tgan foydalanuvchi bo'lsa (/register orqali), o'z roli ustuvor
-  const localNormalized = localUser?.role ? normalizeRole(localUser.role, cleanUsername) : null;
-  if (localNormalized && localNormalized !== 'admin') {
-    return localNormalized;
-  }
-
-  // 3. Backenddan yoki JWT dan aniq role kelgan bo'lsa
+  // 2. Backenddan yoki JWT dan aniq role kelgan bo'lsa
   const explicitNormalized = normalizeRole(explicitRole, cleanUsername, isSuperuserFlag);
   if (explicitNormalized) {
-    if (explicitNormalized === 'admin' && isLocalSession) {
-      return localNormalized || nonAdminKeyword || 'operator';
-    }
     return explicitNormalized;
+  }
+
+  // 3. Backend user yozuvidan role
+  const localNormalized = localUser?.role ? normalizeRole(localUser.role, cleanUsername) : null;
+  if (localNormalized) {
+    return localNormalized;
   }
 
   // 4. Username ichida operator/courier/affiliate kalit so'zi bo'lsa
@@ -98,15 +95,13 @@ function resolveAccountRole({
     return nonAdminKeyword;
   }
 
-  // 5. Haqiqiy backend JWT sessiyasi bo'lsa va admin username yoki Django createsuperuser (user_id === 1) bo'lsa
-  if (!isLocalSession) {
-    if (
-      isSuperuserFlag ||
-      isExplicitAdminUsername(cleanUsername) ||
-      Number(jwtClaims?.user_id) === 1
-    ) {
-      return 'admin';
-    }
+  // 5. Superuser flag, admin username yoki Django createsuperuser (user_id === 1)
+  if (
+    isSuperuserFlag ||
+    isExplicitAdminUsername(cleanUsername) ||
+    Number(jwtClaims?.user_id) === 1
+  ) {
+    return 'admin';
   }
 
   // 6. Boshqa barcha noma'lum hisoblar uchun xavfsiz default: operator
@@ -135,6 +130,10 @@ export function getRouteForRole(role, username = '') {
 }
 
 export function extractAuthErrorMessage(err, username = '') {
+  if (err?.customMessage) {
+    return err.customMessage;
+  }
+
   const localUser = usersService.findLocalUserByUsername(username);
   const data = err?.response?.data;
 
@@ -150,38 +149,20 @@ export function extractAuthErrorMessage(err, username = '') {
       '';
   }
 
-  if (localUser) {
+  if (localUser && !isExplicitAdminUsername(username)) {
     const status =
       localUser.approval_status || (localUser.is_active === false ? 'pending' : 'approved');
-    if (
-      status === 'pending' &&
-      (!backendMsg ||
-        backendMsg.includes('No active account') ||
-        backendMsg.toLowerCase().includes('tasdiqlanmagan') ||
-        backendMsg.toLowerCase().includes('pending'))
-    ) {
-      return (
-        (backendMsg && !backendMsg.includes('No active account') ? backendMsg : null) ||
-        "Hisobingiz hali Superadmin tomonidan tasdiqlanmagan! Admin tasdiqlagandan so'ng login qilishingiz mumkin."
-      );
+    if (status === 'pending') {
+      return "Sizning hisobingiz hali Superadmin tomonidan tasdiqlanmagan! So'rovingiz admin panelda kutmoqda — admin tasdiqlagandan so'ng tizimga kira olasiz.";
     }
-    if (
-      status === 'rejected' &&
-      (!backendMsg ||
-        backendMsg.includes('No active account') ||
-        backendMsg.toLowerCase().includes('rad etilgan') ||
-        backendMsg.toLowerCase().includes('rejected'))
-    ) {
-      return (
-        (backendMsg && !backendMsg.includes('No active account') ? backendMsg : null) ||
-        'Hisobingiz Superadmin tomonidan rad etilgan!'
-      );
+    if (status === 'rejected') {
+      return 'Hisobingiz Superadmin tomonidan rad etilgan!';
     }
   }
 
   if (backendMsg) {
     if (backendMsg === 'No active account found with the given credentials') {
-      return "Login yoki parol noto'g'ri, yoki hisobingiz hali Superadmin tomonidan tasdiqlanmagan!";
+      return "Login yoki parol noto'g'ri (yoki hisobingiz hali Superadmin tomonidan tasdiqlanmagan)!";
     }
     return backendMsg;
   }
@@ -193,13 +174,13 @@ export function extractAuthErrorMessage(err, username = '') {
   return 'Serverga ulanishda xatolik yuz berdi';
 }
 
-const LOGIN_ENDPOINTS = ['/api/users/login/', '/api/token/'];
+// FAQAT /api/token/ ishlatiladi — /api/users/login/ chaqirilmaydi (chunki u RegisterSerializer orqali yangi user yaratib yuboradi)
+const LOGIN_ENDPOINTS = ['/api/token/'];
 
 export const authService = {
-  // Foydalanuvchi tizimga kirishi
+  // Foydalanuvchi tizimga kirishi (faqat haqiqiy Backend JWT orqali)
   login: async (username, password) => {
     const cleanUsername = String(username || '').trim();
-    const localUser = usersService.findLocalUserByUsername(cleanUsername);
 
     let response = null;
     let lastErr = null;
@@ -220,61 +201,14 @@ export const authService = {
           break;
         }
       } catch (err) {
-        lastErr = err;
+        if (!lastErr) {
+          lastErr = err;
+        }
         continue;
       }
     }
 
     if (!response) {
-      if (localUser) {
-        const localStatus =
-          localUser.approval_status || (localUser.is_active === false ? 'pending' : 'approved');
-
-        if (localStatus === 'pending') {
-          const pendingErr = new Error(
-            "Hisobingiz hali Superadmin tomonidan tasdiqlanmagan! Admin tasdiqlagandan so'ng login qilishingiz mumkin."
-          );
-          pendingErr.customMessage = pendingErr.message;
-          throw pendingErr;
-        }
-
-        if (localStatus === 'rejected') {
-          const rejectedErr = new Error('Hisobingiz Superadmin tomonidan rad etilgan!');
-          rejectedErr.customMessage = rejectedErr.message;
-          throw rejectedErr;
-        }
-      }
-
-      if (localUser && localUser.approval_status === 'approved') {
-        if (localUser.password && localUser.password !== password) {
-          const passErr = new Error("Parol noto'g'ri kiritildi!");
-          passErr.customMessage = passErr.message;
-          throw passErr;
-        }
-
-        const localToken = `approved_local_token_${localUser.id || Date.now()}`;
-        const resolvedRole =
-          normalizeRole(localUser.role, cleanUsername) ||
-          inferRoleFromUsername(cleanUsername);
-        const resolvedUser = localUser.username || cleanUsername;
-
-        saveTabSession({
-          accessToken: localToken,
-          refreshToken: '',
-          username: resolvedUser,
-          role: resolvedRole,
-          isLocalSession: true,
-          password,
-        });
-
-        return {
-          access: localToken,
-          username: resolvedUser,
-          role: resolvedRole,
-          approval_status: 'approved',
-        };
-      }
-
       const msg = extractAuthErrorMessage(lastErr, cleanUsername);
       const enhancedErr = new Error(msg);
       enhancedErr.response = lastErr?.response;
@@ -283,25 +217,6 @@ export const authService = {
     }
 
     const data = Object.keys(mergedLoginData).length > 0 ? mergedLoginData : response.data || {};
-
-    const approvalStatus =
-      data.approval_status ||
-      data.user?.approval_status ||
-      (data.is_active === false ? 'pending' : null);
-
-    if (approvalStatus === 'pending' || (data.is_active === false && approvalStatus !== 'approved')) {
-      const pendingErr = new Error(
-        "Hisobingiz hali Superadmin tomonidan tasdiqlanmagan! Admin tasdiqlagandan so'ng login qilishingiz mumkin."
-      );
-      pendingErr.customMessage = pendingErr.message;
-      throw pendingErr;
-    }
-
-    if (approvalStatus === 'rejected') {
-      const rejectedErr = new Error('Hisobingiz Superadmin tomonidan rad etilgan!');
-      rejectedErr.customMessage = rejectedErr.message;
-      throw rejectedErr;
-    }
 
     const accessToken =
       data.access ||
@@ -313,59 +228,92 @@ export const authService = {
       data.refresh_token ||
       data.tokens?.refresh;
 
-    const jwtClaims = accessToken ? decodeJwtPayload(accessToken) : null;
+    if (!accessToken) {
+      throw new Error('Backend JWT access token qaytarmadi');
+    }
+
+    const jwtClaims = decodeJwtPayload(accessToken);
+
+    let backendUserRecord = null;
+    try {
+      const uRes = await publicApi.get('/api/users/', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      const rawList = Array.isArray(uRes.data)
+        ? uRes.data
+        : Array.isArray(uRes.data?.results)
+        ? uRes.data.results
+        : [];
+      backendUserRecord =
+        rawList.find(
+          (u) => String(u?.username || '').trim().toLowerCase() === cleanUsername.toLowerCase()
+        ) || null;
+    } catch {
+      // ignore
+    }
+
+    const isAdminAccount =
+      isExplicitAdminUsername(cleanUsername) ||
+      data.role === 'admin' ||
+      data.user?.role === 'admin' ||
+      backendUserRecord?.role === 'admin' ||
+      Boolean(
+        data.is_superuser ||
+          data.user?.is_superuser ||
+          backendUserRecord?.is_superuser ||
+          jwtClaims?.is_superuser
+      );
+
+    const approvalStatus =
+      backendUserRecord?.approval_status ||
+      data.approval_status ||
+      data.user?.approval_status ||
+      (data.is_active === false || backendUserRecord?.is_active === false ? 'pending' : null);
+
+    if (!isAdminAccount) {
+      if (approvalStatus === 'pending' || (data.is_active === false && approvalStatus !== 'approved')) {
+        const pendingErr = new Error(
+          "Sizning hisobingiz hali Superadmin tomonidan tasdiqlanmagan! So'rovingiz admin panelda kutmoqda — admin tasdiqlagandan so'ng tizimga kira olasiz."
+        );
+        pendingErr.customMessage = pendingErr.message;
+        pendingErr.isPendingApproval = true;
+        throw pendingErr;
+      }
+
+      if (approvalStatus === 'rejected') {
+        const rejectedErr = new Error('Hisobingiz Superadmin tomonidan rad etilgan!');
+        rejectedErr.customMessage = rejectedErr.message;
+        throw rejectedErr;
+      }
+    }
 
     const isSuperuserFlag = Boolean(
       data.is_superuser ||
         data.is_staff ||
         data.user?.is_superuser ||
         data.user?.is_staff ||
+        backendUserRecord?.is_superuser ||
+        backendUserRecord?.is_staff ||
         jwtClaims?.is_superuser ||
         jwtClaims?.is_staff
     );
 
-    let explicitRole =
+    const explicitRole =
+      backendUserRecord?.role ||
       data.role ||
       data.user?.role ||
       jwtClaims?.role;
-
-    const finalToken = accessToken || `session_${Date.now()}`;
-
-    // Vaqtincha tokenni saqlab, agar /api/users/me/ mavjud bo'lsa tekshiramiz
-    saveTabSession({
-      accessToken: finalToken,
-      refreshToken: refreshToken || '',
-      username: cleanUsername,
-      role: 'operator',
-      isLocalSession: false,
-      password,
-    });
-
-    if (!explicitRole && !isSuperuserFlag && accessToken) {
-      try {
-        const meRes = await api.get('/api/users/me/');
-        if (meRes.data && !Array.isArray(meRes.data)) {
-          if (meRes.data.role) explicitRole = meRes.data.role;
-          if (meRes.data.is_superuser) {
-            explicitRole = explicitRole || 'admin';
-          }
-        }
-      } catch {
-        // Backendda /api/users/me/ yo'q bo'lsa (404), davom etamiz
-      }
-    }
 
     const resolvedRole = resolveAccountRole({
       explicitRole,
       username: cleanUsername,
       jwtClaims,
       isSuperuserFlag,
-      isLocalSession: false,
-      localUser,
+      localUser: backendUserRecord,
     });
 
     saveTabSession({
-      accessToken: finalToken,
+      accessToken,
       refreshToken: refreshToken || '',
       username: cleanUsername,
       role: resolvedRole,
@@ -373,15 +321,9 @@ export const authService = {
       password,
     });
 
-    usersService.ensureUserInRegistry({
-      id: jwtClaims?.user_id || data.id || data.user?.id,
-      username: cleanUsername,
-      role: resolvedRole,
-    });
-
     return {
       ...data,
-      access: finalToken,
+      access: accessToken,
       username: cleanUsername,
       role: resolvedRole,
     };
@@ -407,28 +349,24 @@ export const authService = {
       return null;
     }
 
-    const isLocalSession =
-      getAuthItem('is_approved_local_session') === 'true' ||
-      token.startsWith('approved_local_token_');
-    const localUser = usersService.findLocalUserByUsername(username);
-    const jwtClaims = !isLocalSession ? decodeJwtPayload(token) : null;
+    // Soxta lokal tokenlar bo'lsa sessiyani bekor qilamiz
+    if (
+      token.startsWith('approved_local_token_') ||
+      token.startsWith('session_')
+    ) {
+      clearAllAuthStorage();
+      return null;
+    }
+
+    const jwtClaims = decodeJwtPayload(token);
     const storedRole = getAuthItem('user_role');
     const normalizedStoredRole = normalizeRole(storedRole, username);
     const nonAdminKeyword = detectNonAdminKeywordRole(username);
-    const localNormalized = localUser?.role ? normalizeRole(localUser.role, username) : null;
 
     let role;
-    if (nonAdminKeyword) {
-      role = nonAdminKeyword;
-    } else if (localNormalized && localNormalized !== 'admin') {
-      role = localNormalized;
-    } else if (isLocalSession) {
-      role =
-        normalizedStoredRole && normalizedStoredRole !== 'admin'
-          ? normalizedStoredRole
-          : 'operator';
+    if (nonAdminKeyword && username.toLowerCase() === 'madina') {
+      role = 'operator';
     } else if (normalizedStoredRole) {
-      // Haqiqiy backend sessiyasida saqlangan rolni refreshda ASLO o'zgartirib/tushirib yubormaymiz
       role = normalizedStoredRole;
     } else {
       role = resolveAccountRole({
@@ -436,8 +374,6 @@ export const authService = {
         username,
         jwtClaims,
         isSuperuserFlag: Boolean(jwtClaims?.is_superuser || jwtClaims?.is_staff),
-        isLocalSession,
-        localUser,
       });
     }
 

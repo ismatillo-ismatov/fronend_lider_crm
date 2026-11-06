@@ -66,10 +66,29 @@ export function getCachedProductsList() {
   return [];
 }
 
+function setLocalJsonIfChanged(key, value) {
+  try {
+    const nextJson = JSON.stringify(value);
+    if (localStorage.getItem(key) !== nextJson) {
+      localStorage.setItem(key, nextJson);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function emitCrossTabSyncSignal() {
+  try {
+    localStorage.setItem('lider_crm_sync_signal', String(Date.now()));
+  } catch {
+    // ignore
+  }
+}
+
 function saveProductsToCache(list) {
   if (!Array.isArray(list) || list.length === 0) return;
   try {
-    localStorage.setItem(PRODUCTS_FULL_CACHE_KEY, JSON.stringify(list));
+    setLocalJsonIfChanged(PRODUCTS_FULL_CACHE_KEY, list);
     const rawMap = localStorage.getItem(PRODUCTS_MAP_CACHE_KEY);
     const map = rawMap ? JSON.parse(rawMap) || {} : {};
     list.forEach((p) => {
@@ -84,7 +103,7 @@ function saveProductsToCache(list) {
         };
       }
     });
-    localStorage.setItem(PRODUCTS_MAP_CACHE_KEY, JSON.stringify(map));
+    setLocalJsonIfChanged(PRODUCTS_MAP_CACHE_KEY, map);
   } catch {
     // ignore storage errors
   }
@@ -117,11 +136,7 @@ function readStreamViewsMap() {
 }
 
 function writeStreamViewsMap(map) {
-  try {
-    localStorage.setItem(STREAM_VIEWS_MAP_KEY, JSON.stringify(map));
-  } catch {
-    // ignore
-  }
+  setLocalJsonIfChanged(STREAM_VIEWS_MAP_KEY, map);
 }
 
 function getOrdersStatsByStreamMap() {
@@ -251,7 +266,7 @@ function normalizeStreamObject(raw, fallback = {}) {
     views: finalViews,
     visits_count: finalViews,
     orders_count: ordersCount,
-    created_at: raw.created_at || fallback.created_at || new Date().toISOString(),
+    created_at: raw.created_at || fallback.created_at || null,
   };
 }
 
@@ -268,7 +283,7 @@ function saveStreamProductMapping(streams) {
         map[String(sid)] = pid;
       }
     });
-    localStorage.setItem(STREAM_PRODUCT_MAP_KEY, JSON.stringify(map));
+    setLocalJsonIfChanged(STREAM_PRODUCT_MAP_KEY, map);
   } catch {
     // ignore storage errors
   }
@@ -306,11 +321,7 @@ function readLocalStreams() {
 }
 
 function writeLocalStreams(list) {
-  try {
-    localStorage.setItem(LOCAL_STREAMS_KEY, JSON.stringify(list));
-  } catch {
-    // ignore storage errors
-  }
+  setLocalJsonIfChanged(LOCAL_STREAMS_KEY, list);
 }
 
 function readDeletedStreamIds() {
@@ -436,6 +447,12 @@ function extractArrayFromResponse(data) {
   return null;
 }
 
+let inFlightProductsPromise = null;
+let lastProductsFetchAt = 0;
+let inFlightStreamsPromise = null;
+let lastStreamsFetchAt = 0;
+let lastMergedStreamsMemory = null;
+
 export const productsService = {
   // Kategoriyalar ro'yxatini olish (Ochiq API)
   getCategories: async () => {
@@ -449,38 +466,50 @@ export const productsService = {
     return response.data;
   },
 
-  // Mahsulotlar ro'yxatini olish (Ochiq API + Auth API + Local Cache Fallback)
+  // Mahsulotlar ro'yxatini olish (Ochiq API + Local Cache Fallback)
   getProducts: async () => {
-    for (const endpoint of PRODUCT_ENDPOINTS) {
-      try {
-        const response = await publicApi.get(endpoint);
-        const list = extractArrayFromResponse(response.data);
-        if (list && list.length > 0) {
-          saveProductsToCache(list);
-          return list;
-        }
-      } catch {
-        // Keyingi usulni sinaymiz
-      }
-
-      try {
-        const response = await api.get(endpoint);
-        const list = extractArrayFromResponse(response.data);
-        if (list && list.length > 0) {
-          saveProductsToCache(list);
-          return list;
-        }
-      } catch {
-        // Keyingi endpointni sinaymiz
-      }
-    }
-
+    const now = Date.now();
     const cached = getCachedProductsList();
-    if (cached.length > 0) {
+    if (cached.length > 0 && now - lastProductsFetchAt < 5000) {
       return cached;
     }
 
-    return [];
+    if (inFlightProductsPromise) {
+      return inFlightProductsPromise;
+    }
+
+    inFlightProductsPromise = (async () => {
+      try {
+        const response = await publicApi.get('/api/products/products/');
+        lastProductsFetchAt = Date.now();
+        const list = extractArrayFromResponse(response.data);
+        if (list) {
+          if (list.length > 0) {
+            saveProductsToCache(list);
+          }
+          return list.length > 0 ? list : getCachedProductsList();
+        }
+      } catch {
+        try {
+          const response = await api.get('/api/products/products/');
+          lastProductsFetchAt = Date.now();
+          const list = extractArrayFromResponse(response.data);
+          if (list) {
+            if (list.length > 0) {
+              saveProductsToCache(list);
+            }
+            return list.length > 0 ? list : getCachedProductsList();
+          }
+        } catch {
+          // fallback to cache
+        }
+      } finally {
+        inFlightProductsPromise = null;
+      }
+      return getCachedProductsList();
+    })();
+
+    return inFlightProductsPromise;
   },
 
   // Bitta mahsulotni ID orqali olish (Ochiq API + Cache Fallback)
@@ -507,28 +536,35 @@ export const productsService = {
     const username = (getAuthItem('username') || '').trim().toLowerCase();
     const role = (getAuthItem('user_role') || 'affiliate').trim().toLowerCase();
 
-    // Agar mahsulotlar keshi hali bo'sh bo'lsa, oqimlarga mahsulot nomlarini ulash uchun yuklab olamiz
-    if (getCachedProductsList().length === 0) {
-      await productsService.getProducts().catch(() => []);
-    }
+    const now = Date.now();
+    let mergedAll = null;
 
-    let backendList = [];
-    for (const endpoint of STREAM_ENDPOINTS) {
-      try {
-        const response = await api.get(endpoint);
-        backendList = Array.isArray(response.data)
-          ? response.data
-          : response.data?.results || [];
-        break;
-      } catch (err) {
-        if (err.response?.status === 404) {
-          continue;
-        }
-        break;
+    if (lastMergedStreamsMemory && now - lastStreamsFetchAt < 2500) {
+      mergedAll = mergeStreamsWithLocal(lastMergedStreamsMemory);
+    } else {
+      if (!inFlightStreamsPromise) {
+        inFlightStreamsPromise = (async () => {
+          if (getCachedProductsList().length === 0) {
+            await productsService.getProducts().catch(() => []);
+          }
+          let backendList = [];
+          try {
+            const response = await api.get('/api/products/stream/');
+            backendList = Array.isArray(response.data)
+              ? response.data
+              : response.data?.results || [];
+          } catch {
+            // fallback to local streams
+          }
+          lastMergedStreamsMemory = backendList;
+          lastStreamsFetchAt = Date.now();
+          return mergeStreamsWithLocal(backendList);
+        })().finally(() => {
+          inFlightStreamsPromise = null;
+        });
       }
+      mergedAll = await inFlightStreamsPromise;
     }
-
-    const mergedAll = mergeStreamsWithLocal(backendList);
 
     if (params?.all || role === 'admin') {
       return mergedAll;
@@ -647,6 +683,8 @@ export const productsService = {
     );
     writeLocalStreams([created, ...filteredLocal]);
     saveStreamProductMapping(created);
+    lastStreamsFetchAt = 0;
+    emitCrossTabSyncSignal();
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('streams:updated'));
@@ -662,6 +700,8 @@ export const productsService = {
       (s) => String(s?.id ?? s?.pk) !== String(id)
     );
     writeLocalStreams(allLocal);
+    lastStreamsFetchAt = 0;
+    emitCrossTabSyncSignal();
 
     for (const endpoint of STREAM_ENDPOINTS) {
       try {

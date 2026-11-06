@@ -91,7 +91,10 @@ function saveRoleSessionsMap(map) {
   const local = getLocalStore();
   if (!local) return;
   try {
-    local.setItem(ROLE_SESSIONS_KEY, JSON.stringify(map));
+    const nextJson = JSON.stringify(map);
+    if (local.getItem(ROLE_SESSIONS_KEY) !== nextJson) {
+      local.setItem(ROLE_SESSIONS_KEY, nextJson);
+    }
   } catch {
     // ignore storage errors
   }
@@ -148,34 +151,57 @@ function getExpectedRoleForCurrentUrl() {
   return 'any';
 }
 
+function isFakeLocalToken(token) {
+  return (
+    typeof token === 'string' &&
+    (token.startsWith('approved_local_token_') || token.startsWith('session_'))
+  );
+}
+
 export function hydrateTabSessionIfNeeded() {
   const tab = getTabStore();
   const local = getLocalStore();
   if (!tab || !local) return;
 
-  // Agar shu tabda foydalanuvchi allaqachon tizimga kirgan bo'lsa, uni o'zgartirmaymiz!
-  if (tab.getItem('access_token') && tab.getItem('username')) {
-    return;
-  }
-
-  // Agar foydalanuvchi shu tabda ataylab "Chiqish (Logout)" bosgan bo'lsa, qayta tiklamaymiz
-  if (tab.getItem(TAB_LOGGED_OUT_KEY) === 'true') {
-    return;
+  const currentTabToken = tab.getItem('access_token');
+  if (isFakeLocalToken(currentTabToken)) {
+    tab.removeItem('access_token');
+    tab.removeItem('refresh_token');
+    tab.removeItem('username');
+    tab.removeItem('user_role');
+    tab.removeItem('is_approved_local_session');
+    tab.removeItem(SESSION_CRED_KEY);
   }
 
   const map = getRoleSessionsMap();
+  let mapCleaned = false;
+  Object.keys(map).forEach((rKey) => {
+    if (isFakeLocalToken(map[rKey]?.access_token)) {
+      delete map[rKey];
+      mapCleaned = true;
+    }
+  });
+  if (mapCleaned) {
+    saveRoleSessionsMap(map);
+  }
 
   // Eski (legacy) localStorage sessiyasi bo'lsa, uni ham role map'ga ko'chirib qo'yamiz
   const legacyToken = local.getItem('access_token');
   const legacyUser = local.getItem('username');
   const legacyRole = local.getItem('user_role') || 'operator';
-  if (legacyToken && legacyUser && !map[legacyRole]) {
+  if (legacyToken && isFakeLocalToken(legacyToken)) {
+    local.removeItem('access_token');
+    local.removeItem('refresh_token');
+    local.removeItem('username');
+    local.removeItem('user_role');
+    local.removeItem('is_approved_local_session');
+  } else if (legacyToken && legacyUser && !map[legacyRole]) {
     map[legacyRole] = {
       access_token: legacyToken,
       refresh_token: local.getItem('refresh_token') || '',
       username: legacyUser,
       user_role: legacyRole,
-      is_approved_local_session: local.getItem('is_approved_local_session') || '',
+      is_approved_local_session: '',
       session_key: local.getItem(SESSION_CRED_KEY) || '',
       updatedAt: Date.now(),
     };
@@ -183,6 +209,25 @@ export function hydrateTabSessionIfNeeded() {
   }
 
   const expectedRole = getExpectedRoleForCurrentUrl();
+  const currentTabRole = tab.getItem('user_role');
+
+  // Agar shu tabda foydalanuvchi allaqachon tizimga kirgan bo'lsa va URL roliga mos bo'lsa, o'zgartirmaymiz!
+  if (tab.getItem('access_token') && tab.getItem('username')) {
+    if (
+      !expectedRole ||
+      expectedRole === 'any' ||
+      currentTabRole === expectedRole ||
+      !map[expectedRole]?.access_token
+    ) {
+      return;
+    }
+  }
+
+  // Agar foydalanuvchi shu tabda ataylab "Chiqish (Logout)" bosgan bo'lsa, qayta tiklamaymiz
+  if (tab.getItem(TAB_LOGGED_OUT_KEY) === 'true') {
+    return;
+  }
+
   if (!expectedRole) {
     return;
   }
@@ -192,12 +237,14 @@ export function hydrateTabSessionIfNeeded() {
     chosen = map[expectedRole] || null;
   } else {
     // Vitrina (/) sahifasida eng oxirgi faol sessiyani olamiz
-    const entries = Object.values(map).filter((s) => s && s.access_token && s.username);
+    const entries = Object.values(map).filter(
+      (s) => s && s.access_token && !isFakeLocalToken(s.access_token) && s.username
+    );
     entries.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     chosen = entries[0] || null;
   }
 
-  if (chosen && chosen.access_token && chosen.username) {
+  if (chosen && chosen.access_token && !isFakeLocalToken(chosen.access_token) && chosen.username) {
     tab.setItem('access_token', chosen.access_token);
     if (chosen.refresh_token) {
       tab.setItem('refresh_token', chosen.refresh_token);
@@ -206,11 +253,7 @@ export function hydrateTabSessionIfNeeded() {
     if (chosen.user_role) {
       tab.setItem('user_role', chosen.user_role);
     }
-    if (chosen.is_approved_local_session === 'true') {
-      tab.setItem('is_approved_local_session', 'true');
-    } else {
-      tab.removeItem('is_approved_local_session');
-    }
+    tab.removeItem('is_approved_local_session');
     if (chosen.session_key) {
       tab.setItem(SESSION_CRED_KEY, chosen.session_key);
     }
@@ -253,13 +296,30 @@ function syncCurrentTabToRoleMap() {
   if (!accessToken || !username || !role) return;
 
   const map = getRoleSessionsMap();
+  const prev = map[role];
+  const nextRefresh = tab.getItem('refresh_token') || prev?.refresh_token || '';
+  const nextIsLocal = tab.getItem('is_approved_local_session') || '';
+  const nextSessionKey = tab.getItem(SESSION_CRED_KEY) || prev?.session_key || '';
+
+  if (
+    prev &&
+    prev.access_token === accessToken &&
+    prev.refresh_token === nextRefresh &&
+    prev.username === username &&
+    prev.user_role === role &&
+    prev.is_approved_local_session === nextIsLocal &&
+    prev.session_key === nextSessionKey
+  ) {
+    return;
+  }
+
   map[role] = {
     access_token: accessToken,
-    refresh_token: tab.getItem('refresh_token') || map[role]?.refresh_token || '',
+    refresh_token: nextRefresh,
     username,
     user_role: role,
-    is_approved_local_session: tab.getItem('is_approved_local_session') || '',
-    session_key: tab.getItem(SESSION_CRED_KEY) || map[role]?.session_key || '',
+    is_approved_local_session: nextIsLocal,
+    session_key: nextSessionKey,
     updatedAt: Date.now(),
   };
   saveRoleSessionsMap(map);

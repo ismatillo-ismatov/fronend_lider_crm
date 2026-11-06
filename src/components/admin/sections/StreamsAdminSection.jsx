@@ -106,14 +106,19 @@ export default function StreamsAdminSection({
 
   useEffect(() => {
     const handleSync = () => fetchData(true);
+    const handleStorage = (e) => {
+      if (!e || e.key === 'lider_crm_sync_signal' || e.key === 'lider_crm_order_overrides') {
+        fetchData(true);
+      }
+    };
     window.addEventListener('streams:updated', handleSync);
     window.addEventListener('orders:updated', handleSync);
-    window.addEventListener('storage', handleSync);
+    window.addEventListener('storage', handleStorage);
     window.addEventListener('focus', handleSync);
     return () => {
       window.removeEventListener('streams:updated', handleSync);
       window.removeEventListener('orders:updated', handleSync);
-      window.removeEventListener('storage', handleSync);
+      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('focus', handleSync);
     };
   }, []);

@@ -17,12 +17,14 @@ import UsersApprovalAdminSection from './sections/UsersApprovalAdminSection';
 import GlobalAuditHistory from '../crm/GlobalAuditHistory';
 import GenericAdminSection from './sections/GenericAdminSection';
 import { ordersService } from '../../services/ordersService';
+import { usersService } from '../../services/usersService';
 
 export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToDashboard }) {
   const { isAuthenticated, user } = useAuth();
-  const [activeMenu, setActiveMenu] = useState('orders');
+  const [activeMenu, setActiveMenu] = useState('users');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [orders, setOrders] = useState([]);
+  const [usersList, setUsersList] = useState([]);
   const [dashboardData, setDashboardData] = useState(null);
 
   const userRole = isAuthenticated
@@ -32,29 +34,48 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
 
   const refreshAdminData = () => {
     if (isAuthenticated && isAdmin) {
-      Promise.all([
-        ordersService.getOrders().catch(() => []),
-        ordersService.getDashboardStats().catch(() => null),
-      ]).then(([ordersData, dashData]) => {
-        setOrders(Array.isArray(ordersData) ? ordersData : []);
-        if (dashData) setDashboardData(dashData);
-      });
+      ordersService
+        .getOrders()
+        .then((ordersData) => {
+          setOrders(Array.isArray(ordersData) ? ordersData : []);
+        })
+        .catch(() => {});
+      usersService
+        .getUsers()
+        .then((uData) => {
+          setUsersList(Array.isArray(uData) ? uData : []);
+        })
+        .catch(() => {});
     }
   };
 
   useEffect(() => {
     refreshAdminData();
-  }, [isAuthenticated, isAdmin, activeMenu, user?.token]);
+  }, [isAuthenticated, isAdmin, activeMenu, user?.username]);
 
   useEffect(() => {
     if (!isAuthenticated || !isAdmin) return undefined;
     const handleSync = () => refreshAdminData();
+    const handleStorage = (e) => {
+      if (
+        !e ||
+        e.key === 'lider_crm_sync_signal' ||
+        e.key === 'lider_crm_order_overrides' ||
+        e.key === 'lider_crm_users_sync' ||
+        e.key === 'lider_crm_registered_users_v3' ||
+        e.key === 'lider_crm_user_status_overrides_v3'
+      ) {
+        refreshAdminData();
+      }
+    };
     window.addEventListener('orders:updated', handleSync);
-    window.addEventListener('storage', handleSync);
+    window.addEventListener('users:updated', handleSync);
+    window.addEventListener('storage', handleStorage);
     window.addEventListener('focus', handleSync);
     return () => {
       window.removeEventListener('orders:updated', handleSync);
-      window.removeEventListener('storage', handleSync);
+      window.removeEventListener('users:updated', handleSync);
+      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('focus', handleSync);
     };
   }, [isAuthenticated, isAdmin]);
@@ -104,6 +125,7 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
   }).length;
 
   const stats = {
+    usersCount: usersList.length,
     ordersCount: orders.length,
     returnedCount: countByStatus('returned'),
     courierPackagesCount: courierPackagesTotal || orders.length,

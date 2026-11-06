@@ -9,27 +9,46 @@ export default function CouriersAdminSection({ orders = [], onSelectOrder }) {
 
   useEffect(() => {
     let mounted = true;
-    usersService
-      .getUsers({ role: 'courier' })
-      .then((list) => {
-        if (mounted && Array.isArray(list)) {
-          setRegisteredCouriers(list);
-        }
-      })
-      .catch(() => {});
+    const loadCouriers = () => {
+      usersService
+        .getUsers({ role: 'courier' })
+        .then((list) => {
+          if (mounted && Array.isArray(list)) {
+            setRegisteredCouriers(list);
+          }
+        })
+        .catch(() => {});
+    };
+
+    loadCouriers();
+    const handleStorage = (e) => {
+      if (!e || e.key === 'lider_crm_users_sync') {
+        loadCouriers();
+      }
+    };
+    window.addEventListener('users:updated', loadCouriers);
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('focus', loadCouriers);
     return () => {
       mounted = false;
+      window.removeEventListener('users:updated', loadCouriers);
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('focus', loadCouriers);
     };
-  }, [orders]);
+  }, []);
 
   const couriersMap = {};
 
   registeredCouriers.forEach((u) => {
     const key = String(u.id || u.username);
+    const fullName = [u.first_name, u.last_name].filter(Boolean).join(' ') || u.full_name;
     couriersMap[key] = {
       id: u.id || u.username,
       username: String(u.username || '').toLowerCase(),
-      name: `${u.full_name || u.username} (@${u.username})`,
+      rawUsername: u.username,
+      name: fullName ? `${fullName} (@${u.username})` : u.username,
+      approvalStatus:
+        u.approval_status || (u.is_active === false ? 'pending' : 'approved'),
       ordersCount: 0,
       activeOrders: 0,
       deliveredOrders: 0,
@@ -151,10 +170,20 @@ export default function CouriersAdminSection({ orders = [], onSelectOrder }) {
                     </div>
                   </td>
                   <td className="px-5 py-4">
-                    <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">
-                      <CheckCircle className="w-3 h-3 text-emerald-600" />
-                      <span>Faol</span>
-                    </span>
+                    {courier.approvalStatus === 'pending' ? (
+                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 text-[11px] font-bold border border-amber-200">
+                        <span>Kutmoqda</span>
+                      </span>
+                    ) : courier.approvalStatus === 'rejected' ? (
+                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-red-50 text-red-700 text-[11px] font-bold border border-red-200">
+                        <span>Rad etilgan</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">
+                        <CheckCircle className="w-3 h-3 text-emerald-600" />
+                        <span>Faol</span>
+                      </span>
+                    )}
                   </td>
                   <td className="px-5 py-4 font-extrabold text-slate-800">{courier.ordersCount} ta</td>
                   <td className="px-5 py-4">
@@ -166,13 +195,39 @@ export default function CouriersAdminSection({ orders = [], onSelectOrder }) {
                     {courier.deliveredOrders} ta
                   </td>
                   <td className="px-5 py-4 text-right">
-                    <button
-                      type="button"
-                      onClick={onSelectOrder}
-                      className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white font-bold rounded-xl text-xs transition cursor-pointer"
-                    >
-                      Buyurtmalari
-                    </button>
+                    <div className="inline-flex items-center space-x-2">
+                      {courier.approvalStatus === 'pending' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            usersService
+                              .approveUser({
+                                id: courier.id,
+                                username: courier.rawUsername || courier.username,
+                                role: 'courier',
+                              })
+                              .then(() =>
+                                usersService
+                                  .getUsers({ role: 'courier', _force: true })
+                                  .then((list) =>
+                                    setRegisteredCouriers(Array.isArray(list) ? list : [])
+                                  )
+                              )
+                              .catch((err) => console.error(err))
+                          }
+                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition cursor-pointer"
+                        >
+                          ✅ Tasdiqlash
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={onSelectOrder}
+                        className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white font-bold rounded-xl text-xs transition cursor-pointer"
+                      >
+                        Buyurtmalari
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

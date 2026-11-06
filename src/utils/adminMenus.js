@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 
 export const ADMIN_MENU_ITEMS = [
-  { id: 'users', label: 'Foydalanuvchilar', icon: Users },
+  { id: 'users', label: 'Foydalanuvchilar', icon: Users, badgeKey: 'usersCount' },
   { id: 'targetologs', label: 'Targetologlar', icon: Megaphone },
   { id: 'operators', label: 'Operatorlar', icon: Headphones },
   { id: 'efficiency', label: 'Operatorlar samaradorligi', icon: BarChart2 },

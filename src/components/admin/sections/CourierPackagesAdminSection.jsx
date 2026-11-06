@@ -63,17 +63,22 @@ export default function CourierPackagesAdminSection({ orders: propOrders = [] })
     if (Array.isArray(propOrders) && propOrders.length > 0) {
       setOrders(propOrders);
     }
-    loadData(true);
   }, [propOrders]);
 
   useEffect(() => {
+    loadData(true);
     const handleSync = () => loadData(true);
+    const handleStorage = (e) => {
+      if (!e || e.key === 'lider_crm_sync_signal' || e.key === 'lider_crm_order_overrides') {
+        loadData(true);
+      }
+    };
     window.addEventListener('orders:updated', handleSync);
-    window.addEventListener('storage', handleSync);
+    window.addEventListener('storage', handleStorage);
     window.addEventListener('focus', handleSync);
     return () => {
       window.removeEventListener('orders:updated', handleSync);
-      window.removeEventListener('storage', handleSync);
+      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('focus', handleSync);
     };
   }, []);
