@@ -9,23 +9,12 @@ import {
   Share2,
   Eye,
   FileText,
+  AlertCircle,
 } from 'lucide-react';
 import UsersApprovalAdminSection from './UsersApprovalAdminSection';
 import StreamsAdminSection from './StreamsAdminSection';
 import { getRegionLabel, usersService } from '../../../services/usersService';
 import { productsService } from '../../../services/productsService';
-
-function getActiveAffiliateUsername() {
-  try {
-    const raw = localStorage.getItem('lider_crm_role_sessions');
-    if (!raw) return null;
-    const map = JSON.parse(raw);
-    const uname = map?.affiliate?.username;
-    return uname ? String(uname).trim().toLowerCase() : null;
-  } catch {
-    return null;
-  }
-}
 
 export default function TargetologsAdminSection({
   orders = [],
@@ -35,44 +24,45 @@ export default function TargetologsAdminSection({
   const [searchQuery, setSearchQuery] = useState('');
   const [registeredAffiliates, setRegisteredAffiliates] = useState([]);
   const [streams, setStreams] = useState([]);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     let mounted = true;
-    const loadData = () => {
-      Promise.all([
-        usersService.getUsers({ role: 'affiliate' }).catch(() => []),
-        productsService.getStreams({ all: true }).catch(() => []),
-      ]).then(([userList, streamList]) => {
+    const loadData = async () => {
+      setError('');
+      try {
+        const [userList, streamList] = await Promise.all([
+          usersService.getUsers({ role: 'affiliate' }),
+          productsService.getStreams(),
+        ]);
         if (!mounted) return;
         setRegisteredAffiliates(Array.isArray(userList) ? userList : []);
         setStreams(
           Array.isArray(streamList) ? streamList : streamList?.results || []
         );
-      });
+      } catch (err) {
+        if (!mounted) return;
+        const data = err.response?.data;
+        const msg =
+          data?.detail ||
+          data?.error ||
+          (typeof data === 'string' ? data : null) ||
+          err.message ||
+          "Targetologlar va oqimlar ma'lumotlarini yuklashda xatolik yuz berdi.";
+        setError(msg);
+      }
     };
 
     loadData();
-    const handleStorage = (e) => {
-      if (
-        !e ||
-        e.key === 'lider_crm_sync_signal' ||
-        e.key === 'lider_crm_order_overrides' ||
-        e.key === 'lider_crm_users_sync'
-      ) {
-        loadData();
-      }
-    };
     window.addEventListener('users:updated', loadData);
     window.addEventListener('streams:updated', loadData);
     window.addEventListener('orders:updated', loadData);
-    window.addEventListener('storage', handleStorage);
     window.addEventListener('focus', loadData);
     return () => {
       mounted = false;
       window.removeEventListener('users:updated', loadData);
       window.removeEventListener('streams:updated', loadData);
       window.removeEventListener('orders:updated', loadData);
-      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('focus', loadData);
     };
   }, []);
@@ -112,11 +102,7 @@ export default function TargetologsAdminSection({
     }
   });
 
-  const activeAffKey = getActiveAffiliateUsername();
   const getPreferredFallbackKey = () => {
-    if (activeAffKey && targetologsMap[activeAffKey]) {
-      return activeAffKey;
-    }
     const approvedEntry = Object.entries(targetologsMap).find(
       ([, val]) => val.approvalStatus === 'approved'
     );
@@ -174,12 +160,7 @@ export default function TargetologsAdminSection({
     }
 
     const sid = s.id ?? s.pk;
-    const streamOrders = sid ? ordersByStreamId[String(sid)] || 0 : 0;
-    const effectiveStreamViews = Math.max(
-      Number(s.views ?? s.visits_count ?? 0),
-      Number(s.orders_count || 0),
-      streamOrders
-    );
+    const effectiveStreamViews = Number(s.views ?? 0) || 0;
 
     if (matchedKey && targetologsMap[matchedKey]) {
       targetologsMap[matchedKey].streamsCount += 1;
@@ -214,9 +195,6 @@ export default function TargetologsAdminSection({
 
     if (key && targetologsMap[key]) {
       targetologsMap[key].ordersCount += 1;
-      if (targetologsMap[key].viewsCount < targetologsMap[key].ordersCount) {
-        targetologsMap[key].viewsCount = targetologsMap[key].ordersCount;
-      }
       const st = String(o.status || '').trim().toLowerCase();
       if (st === 'delivered' || st === 'archived') {
         targetologsMap[key].deliveredCount += 1;
@@ -286,6 +264,13 @@ export default function TargetologsAdminSection({
           )}
         </div>
       </div>
+
+      {error && (
+        <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs font-bold flex items-center space-x-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">

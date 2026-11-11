@@ -11,9 +11,8 @@ const LEGACY_STORAGE_KEYS = [
   'lider_crm_user_status_overrides_v3',
   'lider_crm_registered_users_v4',
   'lider_crm_user_status_overrides_v4',
+  'lider_crm_users_sync',
 ];
-
-const USERS_SYNC_SIGNAL_KEY = 'lider_crm_users_sync';
 
 let usersBroadcastChannel = null;
 
@@ -54,9 +53,6 @@ clearLocalUsersStorage();
 function emitUsersUpdatedSignal() {
   try {
     const nowStr = String(Date.now());
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(USERS_SYNC_SIGNAL_KEY, nowStr);
-    }
     const ch = getUsersBroadcastChannel();
     if (ch) {
       ch.postMessage({ type: 'users:updated', ts: nowStr });

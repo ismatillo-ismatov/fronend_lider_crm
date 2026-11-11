@@ -61,8 +61,8 @@ export default function StreamsAdminSection({
     setError('');
     try {
       const [streamsData, productsData, ordersData] = await Promise.all([
-        productsService.getStreams().catch(() => []),
-        productsService.getProducts().catch(() => []),
+        productsService.getStreams(),
+        productsService.getProducts(),
         ordersService.getOrders().catch(() => []),
       ]);
       const streamList = Array.isArray(streamsData)
@@ -77,18 +77,24 @@ export default function StreamsAdminSection({
 
       setStreams(streamList);
       setOrders(orderList);
+      setProducts(prodList);
 
-      const finalProducts =
-        prodList.length > 0 ? prodList : getCachedProductsList();
-      if (finalProducts.length > 0) {
-        setProducts(finalProducts);
+      if (prodList.length > 0) {
         setSelectedProductId((prev) =>
-          prev || String(finalProducts[0].id ?? finalProducts[0].pk)
+          prev || String(prodList[0].id ?? prodList[0].pk)
         );
       }
     } catch (err) {
       console.error('Streams fetch error:', err);
-      setError("Reklama oqimlarini yuklashda xatolik yuz berdi.");
+      const data = err.response?.data;
+      const msg =
+        data?.detail ||
+        data?.error ||
+        data?.message ||
+        (typeof data === 'string' ? data : null) ||
+        err.message ||
+        "Reklama oqimlarini yuklashda xatolik yuz berdi.";
+      setError(msg);
     } finally {
       if (!silent) setLoading(false);
     }
@@ -106,19 +112,12 @@ export default function StreamsAdminSection({
 
   useEffect(() => {
     const handleSync = () => fetchData(true);
-    const handleStorage = (e) => {
-      if (!e || e.key === 'lider_crm_sync_signal' || e.key === 'lider_crm_order_overrides') {
-        fetchData(true);
-      }
-    };
     window.addEventListener('streams:updated', handleSync);
     window.addEventListener('orders:updated', handleSync);
-    window.addEventListener('storage', handleStorage);
     window.addEventListener('focus', handleSync);
     return () => {
       window.removeEventListener('streams:updated', handleSync);
       window.removeEventListener('orders:updated', handleSync);
-      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('focus', handleSync);
     };
   }, []);
@@ -186,19 +185,6 @@ export default function StreamsAdminSection({
 
   const buildProductReferralUrl = (stream) => {
     return buildReferralUrl(stream);
-  };
-
-  const handleStreamVisitClick = (streamId) => {
-    if (!streamId) return;
-    if (typeof window !== 'undefined') {
-      sessionStorage.setItem('active_stream_id', String(streamId));
-    }
-    productsService
-      .recordStreamVisit(streamId)
-      .then(() => {
-        fetchData(true);
-      })
-      .catch(() => null);
   };
 
   const handleCopyLink = async (key, url) => {
@@ -271,7 +257,7 @@ export default function StreamsAdminSection({
         product: Number(selectedProductId),
         product_name:
           prodObj?.name_uz || newStream?.product_name || `Mahsulot #${selectedProductId}`,
-        views: newStream?.views ?? newStream?.visits_count ?? 0,
+        views: Number(newStream?.views ?? 0) || 0,
       };
 
       setCreatedStream(enriched);
@@ -300,11 +286,20 @@ export default function StreamsAdminSection({
 
   const handleDeleteStream = async (streamId) => {
     setDeletingId(streamId);
+    setError('');
     try {
       await productsService.deleteStream(streamId);
       setStreams((prev) => prev.filter((s) => s.id !== streamId));
     } catch (err) {
       console.error('Delete stream error:', err);
+      const data = err.response?.data;
+      const msg =
+        data?.detail ||
+        data?.error ||
+        (typeof data === 'string' ? data : null) ||
+        err.message ||
+        "Oqimni o'chirishda xatolik yuz berdi.";
+      setError(msg);
     } finally {
       setDeletingId(null);
     }
@@ -322,17 +317,11 @@ export default function StreamsAdminSection({
     );
   });
 
-  const totalViews = streams.reduce((sum, s) => {
-    const sOrders = Math.max(
-      Number(s.orders_count || 0),
-      ordersByStream[String(s.id ?? s.pk)] || 0
-    );
-    const sViews = Math.max(
-      Number(s.views ?? s.visits_count ?? 0),
-      sOrders
-    );
-    return sum + sViews;
-  }, 0);
+  // Ko'rishlar soni sifatida FAQAT backenddan (stream.views) qaytgan real raqamni ko'rsatamiz
+  const totalViews = streams.reduce(
+    (sum, s) => sum + (Number(s.views ?? 0) || 0),
+    0
+  );
 
   const totalStreamOrders = streams.reduce((sum, s) => {
     const sOrders = Math.max(
@@ -502,10 +491,8 @@ export default function StreamsAdminSection({
               Number(stream.orders_count || 0),
               ordersByStream[String(stream.id ?? stream.pk)] || 0
             );
-            const viewsCount = Math.max(
-              Number(stream.views ?? stream.visits_count ?? 0),
-              streamOrdersCount
-            );
+            // FAQAT backenddan (stream.views) qaytgan real raqam
+            const viewsCount = Number(stream.views ?? 0) || 0;
             const referralLink = buildReferralUrl(stream);
             const productReferralLink = buildProductReferralUrl(stream);
             const prodImg = getProductImageUrl(prod?.image);
@@ -594,7 +581,6 @@ export default function StreamsAdminSection({
                       <button
                         type="button"
                         onClick={() => {
-                          handleStreamVisitClick(stream.id);
                           onSelectProduct(resolvedProductId, stream.id);
                         }}
                         title="Mahsulotni ko'rish"
@@ -615,7 +601,6 @@ export default function StreamsAdminSection({
                         href={referralLink}
                         target="_blank"
                         rel="noreferrer"
-                        onClick={() => handleStreamVisitClick(stream.id)}
                         className="text-[10px] font-bold text-emerald-600 hover:underline inline-flex items-center space-x-1"
                       >
                         <span>Ochib ko&apos;rish</span>
@@ -628,7 +613,6 @@ export default function StreamsAdminSection({
                         href={referralLink}
                         target="_blank"
                         rel="noreferrer"
-                        onClick={() => handleStreamVisitClick(stream.id)}
                         title="Referal ssilkani yangi oynada ochish"
                         className="flex-1 inline-flex items-center space-x-1.5 text-emerald-400 hover:text-emerald-300 font-mono text-xs px-2 underline underline-offset-4 decoration-emerald-500/60 hover:decoration-emerald-300 truncate transition cursor-pointer"
                       >
@@ -666,7 +650,6 @@ export default function StreamsAdminSection({
                           href={productReferralLink}
                           target="_blank"
                           rel="noreferrer"
-                          onClick={() => handleStreamVisitClick(stream.id)}
                           className="truncate font-mono text-[10px] text-emerald-700 hover:text-emerald-600 underline underline-offset-2 inline-flex items-center space-x-1"
                         >
                           <span className="truncate">{productReferralLink}</span>
@@ -760,7 +743,6 @@ export default function StreamsAdminSection({
                           href={buildReferralUrl(createdStream)}
                           target="_blank"
                           rel="noreferrer"
-                          onClick={() => handleStreamVisitClick(createdStream.id)}
                           className="flex-1 inline-flex items-center space-x-1.5 text-emerald-400 hover:text-emerald-300 font-mono text-xs px-2 underline underline-offset-4 decoration-emerald-500/60 hover:decoration-emerald-300 truncate transition cursor-pointer"
                         >
                           <Link2 className="w-3.5 h-3.5 shrink-0 text-emerald-500" />

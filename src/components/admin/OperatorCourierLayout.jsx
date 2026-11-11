@@ -67,7 +67,14 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
       setOrders(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error(err);
-      setError('Buyurtmalar navbatini yuklashda xatolik yuz berdi.');
+      const data = err.response?.data;
+      const msg =
+        data?.detail ||
+        data?.error ||
+        (typeof data === 'string' ? data : null) ||
+        err.message ||
+        'Buyurtmalar navbatini yuklashda xatolik yuz berdi.';
+      setError(msg);
     } finally {
       if (!silent) setLoading(false);
     }
@@ -82,17 +89,10 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
   useEffect(() => {
     if (!isAuthenticated) return undefined;
     const handleSync = () => fetchQueue(true);
-    const handleStorage = (e) => {
-      if (!e || e.key === 'lider_crm_sync_signal' || e.key === 'lider_crm_order_overrides') {
-        fetchQueue(true);
-      }
-    };
     window.addEventListener('orders:updated', handleSync);
-    window.addEventListener('storage', handleStorage);
     window.addEventListener('focus', handleSync);
     return () => {
       window.removeEventListener('orders:updated', handleSync);
-      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('focus', handleSync);
     };
   }, [isAuthenticated]);
@@ -108,17 +108,20 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
   };
 
   const quickChangeStatus = async (orderId, newStatus) => {
+    setError(null);
     try {
-      setOrders((prev) =>
-        prev.map((o) =>
-          String(o.pk || o.id) === String(orderId) ? { ...o, status: newStatus } : o
-        )
-      );
       await ordersService.updateOrder(orderId, { status: newStatus });
-      fetchQueue(true);
+      await fetchQueue(true);
     } catch (err) {
       console.error(err);
-      alert("Holatni o'zgartirishda xatolik yuz berdi.");
+      const data = err.response?.data;
+      const msg =
+        data?.detail ||
+        data?.error ||
+        (typeof data === 'string' ? data : null) ||
+        err.message ||
+        "Holatni o'zgartirishda xatolik yuz berdi.";
+      setError(msg);
     }
   };
 

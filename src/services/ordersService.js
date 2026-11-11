@@ -1,15 +1,65 @@
 import api, { publicApi } from './api.js';
 import { getAuthItem, getBridgeAccessToken } from '../utils/authStorage.js';
-import { usersService } from './usersService.js';
 import {
+  getCachedProductsList,
   getMappedProductForStream,
   getStreamMetadataById,
   productsService,
 } from './productsService.js';
 
-const ORDERS_CACHE_KEY = 'lider_crm_orders_cache';
-const ORDERS_OVERRIDES_KEY = 'lider_crm_order_overrides';
-const PRODUCTS_MAP_CACHE_KEY = 'lider_crm_products_price_map';
+const LEGACY_ORDER_STORAGE_KEYS = [
+  'lider_crm_orders_cache',
+  'lider_crm_order_overrides',
+  'lider_crm_products_price_map',
+  'lider_crm_sync_signal',
+];
+
+function clearLegacyOrdersLocalStorage() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      LEGACY_ORDER_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+clearLegacyOrdersLocalStorage();
+
+let ordersBroadcastChannel = null;
+
+function getOrdersBroadcastChannel() {
+  if (ordersBroadcastChannel) return ordersBroadcastChannel;
+  try {
+    if (typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
+      ordersBroadcastChannel = new BroadcastChannel('lider_crm_orders_channel');
+      ordersBroadcastChannel.onmessage = () => {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('orders:updated'));
+        }
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return ordersBroadcastChannel;
+}
+
+getOrdersBroadcastChannel();
+
+function emitOrdersUpdatedSignal() {
+  try {
+    const ch = getOrdersBroadcastChannel();
+    if (ch) {
+      ch.postMessage({ type: 'orders:updated', ts: Date.now() });
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('orders:updated'));
+    }
+  } catch {
+    // ignore
+  }
+}
 
 function normalizeStatusValue(st) {
   const s = String(st || '').trim().toLowerCase();
@@ -17,141 +67,32 @@ function normalizeStatusValue(st) {
   return s;
 }
 
-function getOrdersCache() {
-  try {
-    const raw = localStorage.getItem(ORDERS_CACHE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function setLocalJsonIfChanged(key, value) {
-  try {
-    const nextJson = JSON.stringify(value);
-    if (localStorage.getItem(key) !== nextJson) {
-      localStorage.setItem(key, nextJson);
-    }
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function emitCrossTabSyncSignal() {
-  try {
-    localStorage.setItem('lider_crm_sync_signal', String(Date.now()));
-  } catch {
-    // ignore
-  }
-}
-
-function saveOrdersCache(list) {
-  setLocalJsonIfChanged(ORDERS_CACHE_KEY, list);
-}
-
-function getOrderOverrides() {
-  try {
-    const raw = localStorage.getItem(ORDERS_OVERRIDES_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveOrderOverride(id, fields) {
-  if (id === undefined || id === null) return;
-  try {
-    const key = String(id);
-    const map = getOrderOverrides();
-    map[key] = {
-      ...(map[key] || {}),
-      ...fields,
-      _overrideAt: Date.now(),
-    };
-    localStorage.setItem(ORDERS_OVERRIDES_KEY, JSON.stringify(map));
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function getCachedProductsMap() {
-  try {
-    const raw = localStorage.getItem(PRODUCTS_MAP_CACHE_KEY);
-    if (!raw) return {};
-    return JSON.parse(raw) || {};
-  } catch {
-    return {};
-  }
-}
-
-let lastProductsMapFetchAt = 0;
-let inFlightProductsMapPromise = null;
-let inFlightOrdersPromise = null;
-let lastOrdersFetchAt = 0;
-let lastMergedOrdersMemory = null;
-
-async function ensureProductsMap() {
-  const existing = getCachedProductsMap();
-  const hasExisting = Object.keys(existing).length > 0;
-  const now = Date.now();
-
-  if (hasExisting && now - lastProductsMapFetchAt < 30000) {
-    return existing;
-  }
-
-  if (inFlightProductsMapPromise) {
-    return inFlightProductsMapPromise;
-  }
-
-  inFlightProductsMapPromise = (async () => {
+async function getMemoryProductsMap() {
+  let list = getCachedProductsList();
+  if (!Array.isArray(list) || list.length === 0) {
     try {
-      const data = await productsService.getProducts();
-      lastProductsMapFetchAt = Date.now();
-      const list = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.results)
-        ? data.results
-        : [];
-      if (list.length > 0) {
-        const map = { ...existing };
-        list.forEach((p) => {
-          const pid = p?.id ?? p?.pk;
-          if (pid) {
-            map[String(pid)] = {
-              price: parseFloat(p.price) || 0,
-              edvirtiser_share: parseFloat(p.edvirtiser_share) || 0,
-              name_uz: p.name_uz || p.name || '',
-            };
-          }
-        });
-        setLocalJsonIfChanged(PRODUCTS_MAP_CACHE_KEY, map);
-        return map;
-      }
+      list = await productsService.getProducts();
     } catch {
-      // ignore
-    } finally {
-      inFlightProductsMapPromise = null;
+      list = [];
     }
-    return existing;
-  })();
-
-  return hasExisting ? existing : inFlightProductsMapPromise;
+  }
+  const map = {};
+  (Array.isArray(list) ? list : []).forEach((p) => {
+    const pid = p?.id ?? p?.pk;
+    if (pid) {
+      map[String(pid)] = {
+        price: parseFloat(p.price) || 0,
+        edvirtiser_share: parseFloat(p.edvirtiser_share) || 0,
+        name_uz: p.name_uz || p.name || '',
+      };
+    }
+  });
+  return map;
 }
 
-function enrichOrderWithOverrideAndProduct(order, overridesMap = {}, productsMap = {}) {
-  if (!order) return order;
-  const id = order.id ?? order.pk;
-  const key = id !== undefined && id !== null ? String(id) : null;
-  const override = key ? overridesMap[key] || {} : {};
-
-  const merged = {
-    ...order,
-    ...override,
-  };
+function enrichOrderFromBackend(order, productsMap = {}) {
+  if (!order || typeof order !== 'object') return order;
+  const merged = { ...order };
 
   const rawStream = merged.stream ?? merged.stream_id;
   const streamId =
@@ -206,7 +147,6 @@ function enrichOrderWithOverrideAndProduct(order, overridesMap = {}, productsMap
   }
 
   const numericPrice =
-    parseFloat(override.price) ||
     parseFloat(order.price) ||
     (rawProd && typeof rawProd === 'object' ? parseFloat(rawProd.price) : 0) ||
     parseFloat(prodInfo?.price) ||
@@ -218,7 +158,6 @@ function enrichOrderWithOverrideAndProduct(order, overridesMap = {}, productsMap
   }
 
   const shareVal =
-    parseFloat(override.edvirtiser_share) ||
     parseFloat(order.edvirtiser_share) ||
     parseFloat(order.advertiser_share) ||
     parseFloat(order.targetolog_share) ||
@@ -230,40 +169,6 @@ function enrichOrderWithOverrideAndProduct(order, overridesMap = {}, productsMap
     merged.edvirtiser_share = shareVal;
   }
 
-  return merged;
-}
-
-function mergeOrdersIntoCache(incomingOrders = [], productsMap = {}) {
-  const cached = getOrdersCache();
-  const overrides = getOrderOverrides();
-  const byId = new Map();
-
-  cached.forEach((o) => {
-    const id = o?.id ?? o?.pk;
-    if (id !== undefined && id !== null) {
-      byId.set(String(id), enrichOrderWithOverrideAndProduct(o, overrides, productsMap));
-    }
-  });
-
-  incomingOrders.forEach((o) => {
-    const id = o?.id ?? o?.pk;
-    if (id !== undefined && id !== null) {
-      const key = String(id);
-      const prev = byId.get(key) || {};
-      const combined = enrichOrderWithOverrideAndProduct(
-        { ...prev, ...o },
-        overrides,
-        productsMap
-      );
-      byId.set(key, combined);
-    }
-  });
-
-  const merged = Array.from(byId.values()).sort(
-    (a, b) => Number(b.id ?? b.pk ?? 0) - Number(a.id ?? a.pk ?? 0)
-  );
-  saveOrdersCache(merged);
-  usersService.syncUsersFromOrders(merged);
   return merged;
 }
 
@@ -367,82 +272,55 @@ function computeStatsAndFinancesFromOrders(orders = []) {
   };
 }
 
-export const ordersService = {
-  // Yangi buyurtma yaratish (Vitrinadan buyurtma tushganda barcha operatorlarga ko'rinishi uchun publicApi orqali yuboriladi)
-  createOrder: async (orderData) => {
-    let created = null;
+async function fetchBackendOrdersRaw() {
+  try {
+    const response = await api.get('/api/orders/orders/');
+    return response.data;
+  } catch (err) {
+    const status = err.response?.status;
+    const bridgeToken = getBridgeAccessToken();
+    if ((status === 401 || status === 403) && bridgeToken) {
+      try {
+        const bridgeRes = await publicApi.get('/api/orders/orders/', {
+          headers: { Authorization: `Bearer ${bridgeToken}` },
+        });
+        return bridgeRes.data;
+      } catch {
+        // continue fallback
+      }
+    }
     try {
-      const response = await publicApi.post('/api/orders/orders/', orderData);
-      created = response.data;
+      const pubRes = await publicApi.get('/api/orders/orders/');
+      return pubRes.data;
+    } catch {
+      if (status === 403 || status === 404) {
+        return [];
+      }
+      throw err;
+    }
+  }
+}
+
+export const ordersService = {
+  // Yangi buyurtma yaratish (POST /api/orders/orders/)
+  createOrder: async (orderData) => {
+    let response;
+    try {
+      response = await publicApi.post('/api/orders/orders/', orderData);
     } catch (err) {
       const status = err.response?.status;
       if (status === 401 || status === 403) {
-        try {
-          const response = await api.post('/api/orders/orders/', orderData);
-          created = response.data;
-        } catch (innerErr) {
-          if (innerErr.response?.status === 400 && orderData.stream) {
-            const { stream: _ignored, ...withoutStream } = orderData;
-            const retryRes = await api.post('/api/orders/orders/', withoutStream);
-            created = retryRes.data;
-          } else {
-            throw innerErr;
-          }
-        }
-      } else if (status === 400 && orderData.stream) {
-        const { stream: _ignored, ...withoutStream } = orderData;
-        const retryRes = await publicApi.post('/api/orders/orders/', withoutStream);
-        created = retryRes.data;
+        response = await api.post('/api/orders/orders/', orderData);
       } else {
         throw err;
       }
     }
 
-    const streamMeta = orderData.stream ? getStreamMetadataById(orderData.stream) : null;
-    const productsMap = getCachedProductsMap();
-    const prodInfo = orderData.product ? productsMap[String(orderData.product)] : null;
-    const resolvedShare =
-      parseFloat(orderData.edvirtiser_share) ||
-      parseFloat(prodInfo?.edvirtiser_share) ||
-      0;
-
-    const id = created?.id ?? created?.pk;
-    if (id !== undefined && id !== null) {
-      const initialFields = {
-        ...(orderData.product ? { product: orderData.product } : {}),
-        ...(orderData.price ? { price: String(orderData.price) } : {}),
-        ...(orderData.product_name ? { product_name: orderData.product_name } : {}),
-        ...(resolvedShare > 0 ? { edvirtiser_share: resolvedShare } : {}),
-        ...(orderData.stream ? { stream: orderData.stream } : {}),
-        ...(streamMeta?.name ? { stream_name: streamMeta.name } : {}),
-        ...(streamMeta?.affiliate_username || streamMeta?.owner_username || streamMeta?.username
-          ? {
-              affiliate_username:
-                streamMeta.affiliate_username ||
-                streamMeta.owner_username ||
-                streamMeta.username,
-            }
-          : {}),
-        status: created.status || orderData.status || 'new',
-      };
-      saveOrderOverride(id, initialFields);
-      const merged = mergeOrdersIntoCache([{ ...orderData, ...created, ...initialFields }], productsMap);
-      lastMergedOrdersMemory = merged;
-      lastOrdersFetchAt = Date.now();
-      if (orderData.stream) {
-        productsService.recordStreamVisit(orderData.stream).catch(() => null);
-      }
-      emitCrossTabSyncSignal();
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('orders:updated'));
-        window.dispatchEvent(new CustomEvent('streams:updated'));
-      }
-      return merged.find((o) => String(o.id ?? o.pk) === String(id)) || { ...created, ...initialFields };
-    }
-    return created;
+    emitOrdersUpdatedSignal();
+    return response.data;
   },
 
-  // Buyurtmalar ro'yxatini olish (query params: status, product, stream, search, from_date, to_date)
+  // Buyurtmalar ro'yxatini backenddan olish (GET /api/orders/orders/)
   getOrders: async (params = {}) => {
     const cleanParams = {};
     Object.entries(params).forEach(([k, v]) => {
@@ -451,54 +329,26 @@ export const ordersService = {
       }
     });
 
-    const now = Date.now();
-    if (lastMergedOrdersMemory && now - lastOrdersFetchAt < 1500) {
-      return filterOrdersList(lastMergedOrdersMemory, cleanParams);
-    }
+    const [rawData, productsMap] = await Promise.all([
+      fetchBackendOrdersRaw(),
+      getMemoryProductsMap(),
+      productsService.getStreams().catch(() => []),
+    ]);
 
-    if (!inFlightOrdersPromise) {
-      inFlightOrdersPromise = (async () => {
-        const productsMap = await ensureProductsMap();
-        try {
-          const response = await api.get('/api/orders/orders/');
-          const rawList = Array.isArray(response.data)
-            ? response.data
-            : Array.isArray(response.data?.results)
-            ? response.data.results
-            : [];
-          const mergedAll = mergeOrdersIntoCache(rawList, productsMap);
-          lastMergedOrdersMemory = mergedAll;
-          lastOrdersFetchAt = Date.now();
-          return mergedAll;
-        } catch {
-          try {
-            const pubRes = await publicApi.get('/api/orders/orders/');
-            const pubList = Array.isArray(pubRes.data)
-              ? pubRes.data
-              : Array.isArray(pubRes.data?.results)
-              ? pubRes.data.results
-              : [];
-            const mergedAll = mergeOrdersIntoCache(pubList, productsMap);
-            lastMergedOrdersMemory = mergedAll;
-            lastOrdersFetchAt = Date.now();
-            return mergedAll;
-          } catch {
-            const cached = mergeOrdersIntoCache([], productsMap);
-            lastMergedOrdersMemory = cached;
-            lastOrdersFetchAt = Date.now();
-            return cached;
-          }
-        } finally {
-          inFlightOrdersPromise = null;
-        }
-      })();
-    }
+    const rawList = Array.isArray(rawData)
+      ? rawData
+      : Array.isArray(rawData?.results)
+      ? rawData.results
+      : [];
 
-    const allOrders = await inFlightOrdersPromise;
-    return filterOrdersList(allOrders, cleanParams);
+    const enrichedList = rawList
+      .map((o) => enrichOrderFromBackend(o, productsMap))
+      .sort((a, b) => Number(b.id ?? b.pk ?? 0) - Number(a.id ?? a.pk ?? 0));
+
+    return filterOrdersList(enrichedList, cleanParams);
   },
 
-  // Dashboard statistikasi va moliyaviy balanslar (GET /api/orders/dashboard/?from_date=...&to_date=...)
+  // Dashboard statistikasi va moliyaviy balanslar
   getDashboardStats: async (params = {}) => {
     const cleanParams = {};
     Object.entries(params).forEach(([k, v]) => {
@@ -508,28 +358,67 @@ export const ordersService = {
     });
 
     const orders = await ordersService.getOrders(cleanParams).catch(() => []);
-    return computeStatsAndFinancesFromOrders(orders);
+    const computed = computeStatsAndFinancesFromOrders(orders);
+
+    try {
+      const response = await api.get('/api/orders/dashboard/', { params: cleanParams });
+      const raw = response.data || {};
+      const bStats =
+        raw.statistics && typeof raw.statistics === 'object' ? raw.statistics : raw;
+      const bFin =
+        raw.finances && typeof raw.finances === 'object' ? raw.finances : raw;
+
+      const mergedStats = { ...computed.statistics };
+      Object.keys(mergedStats).forEach((key) => {
+        const backendVal = Number(bStats[key]);
+        if (!Number.isNaN(backendVal) && backendVal > 0) {
+          mergedStats[key] = Math.max(mergedStats[key], backendVal);
+        }
+      });
+
+      return {
+        statistics: mergedStats,
+        finances: {
+          ...computed.finances,
+          main_balance: Math.max(
+            Number(bFin.main_balance ?? bFin.main_balances ?? 0) || 0,
+            computed.finances.main_balance
+          ),
+          main_balances: Math.max(
+            Number(bFin.main_balance ?? bFin.main_balances ?? 0) || 0,
+            computed.finances.main_balance
+          ),
+          hold_balance: Math.max(
+            Number(bFin.hold_balance ?? 0) || 0,
+            computed.finances.hold_balance
+          ),
+          paid_amount: Number(bFin.paid_amount ?? 0) || 0,
+          pending_payouts: Number(bFin.pending_payouts ?? 0) || 0,
+        },
+      };
+    } catch {
+      // Agar /api/orders/dashboard/ xato qaytarsa yoki ruxsat bo'lmasa, buyurtmalar / oqimlardan hisoblangan natijani qaytaramiz
+      if (computed.statistics.total_orders === 0) {
+        try {
+          const streams = await productsService.getStreams();
+          const streamOrdersTotal = (Array.isArray(streams) ? streams : []).reduce(
+            (sum, s) => sum + (Number(s.orders_count ?? 0) || 0),
+            0
+          );
+          if (streamOrdersTotal > 0) {
+            computed.statistics.total_orders = streamOrdersTotal;
+            computed.statistics.new_orders = streamOrdersTotal;
+          }
+        } catch {
+          // ignore
+        }
+      }
+      return computed;
+    }
   },
 
-  // Buyurtma holatini yoki kuryerini o'zgartirish (PATCH)
+  // Buyurtma holatini yoki kuryerini o'zgartirish (PATCH /api/orders/orders/{id}/)
   updateOrder: async (id, data) => {
-    const currentUsername = getAuthItem('username');
-    const currentRole = getAuthItem('user_role');
-
-    const extraMeta = {
-      ...data,
-      ...(currentRole === 'operator' && currentUsername
-        ? { operator_username: currentUsername }
-        : {}),
-      ...(currentRole === 'courier' && currentUsername
-        ? { courier_username: currentUsername }
-        : {}),
-      updated_at: new Date().toISOString(),
-    };
-
-    // 1. Avvalo override xotirasiga yozamiz (kuryer yoki operator o'zgartirgan status hech qachon yo'qolmasligi uchun)
-    saveOrderOverride(id, extraMeta);
-
     const backendPayload = { ...data };
     delete backendPayload.courier_username;
     delete backendPayload.operator_username;
@@ -541,99 +430,46 @@ export const ordersService = {
       delete backendPayload.courier;
     }
 
-    let updatedData = null;
-
-    if (Object.keys(backendPayload).length > 0) {
-      try {
-        const response = await api.patch(`/api/orders/orders/${id}/`, backendPayload);
-        updatedData = response.data;
-      } catch (err) {
-        // Agar kuryer ID backendda topilmasa (400) va status berilgan bo'lsa, faqat statusni o'zini PATCH qilamiz
-        if (err.response?.status === 400 && backendPayload.courier && backendPayload.status) {
-          try {
-            const retryRes = await api.patch(`/api/orders/orders/${id}/`, {
-              status: backendPayload.status,
-            });
-            updatedData = retryRes.data;
-          } catch {
-            // ignore
+    try {
+      const response = await api.patch(`/api/orders/orders/${id}/`, backendPayload);
+      emitOrdersUpdatedSignal();
+      return response.data;
+    } catch (err) {
+      const bridgeToken = getBridgeAccessToken();
+      if (bridgeToken) {
+        const bridgeRes = await publicApi.patch(
+          `/api/orders/orders/${id}/`,
+          backendPayload.status ? { status: backendPayload.status } : backendPayload,
+          {
+            headers: { Authorization: `Bearer ${bridgeToken}` },
           }
-        }
-
-        // Agar kuryer yoki ikkinchi operator tokeni bilan PATCH ruxsati bo'lmasa (401/403/404),
-        // Superadmin bridge tokeni orqali backend bazani ham yangilashga urinamiz
-        if (!updatedData) {
-          const bridgeToken = getBridgeAccessToken();
-          if (bridgeToken) {
-            try {
-              const bridgeRes = await publicApi.patch(
-                `/api/orders/orders/${id}/`,
-                backendPayload.status ? { status: backendPayload.status } : backendPayload,
-                {
-                  headers: { Authorization: `Bearer ${bridgeToken}` },
-                }
-              );
-              updatedData = bridgeRes.data;
-            } catch {
-              // Bridge orqali ham imkoni bo'lmasa local cache/override orqali ishlaydi
-            }
-          }
-        }
-
-        if (!updatedData) {
-          const status = err.response?.status;
-          if (
-            getAuthItem('is_approved_local_session') === 'true' ||
-            status === 400 ||
-            status === 401 ||
-            status === 403 ||
-            status === 404
-          ) {
-            const cached = getOrdersCache();
-            const existing =
-              cached.find((o) => String(o.id ?? o.pk) === String(id)) || { id };
-            updatedData = {
-              ...existing,
-              ...extraMeta,
-            };
-          } else {
-            throw err;
-          }
-        }
+        );
+        emitOrdersUpdatedSignal();
+        return bridgeRes.data;
       }
-    } else {
-      const cached = getOrdersCache();
-      const existing = cached.find((o) => String(o.id ?? o.pk) === String(id)) || { id };
-      updatedData = {
-        ...existing,
-        ...extraMeta,
-      };
+      throw err;
     }
-
-    const productsMap = getCachedProductsMap();
-    const enriched = {
-      ...(updatedData || { id }),
-      ...extraMeta,
-    };
-    const mergedAll = mergeOrdersIntoCache([enriched], productsMap);
-    lastMergedOrdersMemory = mergedAll;
-    lastOrdersFetchAt = Date.now();
-    emitCrossTabSyncSignal();
-
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('orders:updated'));
-    }
-
-    return mergedAll.find((o) => String(o.id ?? o.pk) === String(id)) || enriched;
   },
 
-  // Holatlar tarixi (Audit)
+  // Holatlar tarixi (GET /api/orders/history/)
   getOrderHistory: async () => {
     try {
       const response = await api.get('/api/orders/history/');
       return response.data;
     } catch (err) {
-      if (err.response?.status === 401 && getAuthItem('is_approved_local_session') === 'true') {
+      const status = err.response?.status;
+      const bridgeToken = getBridgeAccessToken();
+      if ((status === 401 || status === 403) && bridgeToken) {
+        try {
+          const bridgeRes = await publicApi.get('/api/orders/history/', {
+            headers: { Authorization: `Bearer ${bridgeToken}` },
+          });
+          return bridgeRes.data;
+        } catch {
+          // ignore
+        }
+      }
+      if (status === 401 || status === 403 || status === 404) {
         return [];
       }
       throw err;

@@ -26,6 +26,7 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
   const [orders, setOrders] = useState([]);
   const [usersList, setUsersList] = useState([]);
   const [dashboardData, setDashboardData] = useState(null);
+  const [adminError, setAdminError] = useState('');
 
   const userRole = isAuthenticated
     ? normalizeRole(user?.role, user?.username) || 'operator'
@@ -34,18 +35,31 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
 
   const refreshAdminData = () => {
     if (isAuthenticated && isAdmin) {
+      setAdminError('');
       ordersService
         .getOrders()
         .then((ordersData) => {
           setOrders(Array.isArray(ordersData) ? ordersData : []);
         })
-        .catch(() => {});
+        .catch((err) => {
+          const msg =
+            err.response?.data?.detail ||
+            err.message ||
+            "Buyurtmalarni backenddan yuklashda xatolik yuz berdi.";
+          setAdminError(msg);
+        });
       usersService
         .getUsers()
         .then((uData) => {
           setUsersList(Array.isArray(uData) ? uData : []);
         })
-        .catch(() => {});
+        .catch((err) => {
+          const msg =
+            err.response?.data?.detail ||
+            err.message ||
+            "Foydalanuvchilarni backenddan yuklashda xatolik yuz berdi.";
+          setAdminError(msg);
+        });
     }
   };
 
@@ -56,26 +70,12 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
   useEffect(() => {
     if (!isAuthenticated || !isAdmin) return undefined;
     const handleSync = () => refreshAdminData();
-    const handleStorage = (e) => {
-      if (
-        !e ||
-        e.key === 'lider_crm_sync_signal' ||
-        e.key === 'lider_crm_order_overrides' ||
-        e.key === 'lider_crm_users_sync' ||
-        e.key === 'lider_crm_registered_users_v3' ||
-        e.key === 'lider_crm_user_status_overrides_v3'
-      ) {
-        refreshAdminData();
-      }
-    };
     window.addEventListener('orders:updated', handleSync);
     window.addEventListener('users:updated', handleSync);
-    window.addEventListener('storage', handleStorage);
     window.addEventListener('focus', handleSync);
     return () => {
       window.removeEventListener('orders:updated', handleSync);
       window.removeEventListener('users:updated', handleSync);
-      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('focus', handleSync);
     };
   }, [isAuthenticated, isAdmin]);
@@ -153,7 +153,12 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
           finances={finances}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-4">
+          {adminError && (
+            <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs font-bold">
+              {adminError}
+            </div>
+          )}
           {activeMenu === 'users' && (
             <UsersApprovalAdminSection
               defaultRole="all"

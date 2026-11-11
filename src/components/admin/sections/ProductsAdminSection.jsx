@@ -44,6 +44,7 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
 
   const fetchProducts = async () => {
     setLoading(true);
+    setStreamError('');
     try {
       const [data, streamsData] = await Promise.all([
         productsService.getProducts(),
@@ -78,6 +79,14 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
       }
     } catch (err) {
       console.error(err);
+      const data = err.response?.data;
+      const msg =
+        data?.detail ||
+        data?.error ||
+        (typeof data === 'string' ? data : null) ||
+        err.message ||
+        "Mahsulotlarni yuklashda xatolik yuz berdi.";
+      setStreamError(msg);
     } finally {
       setLoading(false);
     }
@@ -278,9 +287,6 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
                 href={latestCreatedStream.referralUrl}
                 target="_blank"
                 rel="noreferrer"
-                onClick={() => {
-                  productsService.recordStreamVisit(latestCreatedStream.id).catch(() => null);
-                }}
                 className="w-full inline-flex items-center space-x-2 text-emerald-400 hover:text-emerald-300 font-mono text-xs sm:text-sm font-bold underline underline-offset-4 decoration-emerald-500/60 hover:decoration-emerald-300 truncate transition cursor-pointer"
               >
                 <span className="truncate">{latestCreatedStream.referralUrl}</span>
@@ -428,9 +434,6 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
                             href={createdStream.referralUrl}
                             target="_blank"
                             rel="noreferrer"
-                            onClick={() => {
-                              productsService.recordStreamVisit(createdStream.id).catch(() => null);
-                            }}
                             className="text-slate-300 hover:text-white underline"
                           >
                             Ochish
@@ -441,9 +444,6 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
                             href={createdStream.referralUrl}
                             target="_blank"
                             rel="noreferrer"
-                            onClick={() => {
-                              productsService.recordStreamVisit(createdStream.id).catch(() => null);
-                            }}
                             className="flex-1 bg-slate-900 text-emerald-300 hover:text-emerald-200 font-mono text-[11px] px-2.5 py-1.5 rounded-xl border border-slate-800 underline underline-offset-2 truncate inline-flex items-center justify-between gap-1 cursor-pointer"
                           >
                             <span className="truncate">{createdStream.referralUrl}</span>
@@ -501,7 +501,6 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
                       onClick={() => {
                         if (typeof window !== 'undefined' && createdStream?.id) {
                           sessionStorage.setItem('active_stream_id', String(createdStream.id));
-                          productsService.recordStreamVisit(createdStream.id).catch(() => null);
                         }
                         onSelectProduct(prod.id, createdStream?.id);
                       }}

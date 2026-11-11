@@ -17,16 +17,19 @@ import {
   ArrowUpRight,
   PhoneCall,
   Share2,
+  AlertCircle,
 } from 'lucide-react';
 
 export default function LiderShopDashboard({ onSelectStatus, onGoToStreams, onGoToOffers }) {
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
   const fetchStats = async (customFrom = fromDate, customTo = toDate) => {
     setLoading(true);
+    setError('');
     try {
       const data = await ordersService.getDashboardStats({
         from_date: customFrom,
@@ -35,6 +38,14 @@ export default function LiderShopDashboard({ onSelectStatus, onGoToStreams, onGo
       setDashboardData(data);
     } catch (err) {
       console.error('Dashboard stats fetch error:', err);
+      const data = err.response?.data;
+      const msg =
+        data?.detail ||
+        data?.error ||
+        (typeof data === 'string' ? data : null) ||
+        err.message ||
+        "Statistika ma'lumotlarini yuklashda xatolik yuz berdi.";
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -230,6 +241,13 @@ export default function LiderShopDashboard({ onSelectStatus, onGoToStreams, onGo
           </div>
         </div>
       </div>
+
+      {error && (
+        <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs font-bold flex items-center space-x-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       {/* Four Financial Balances Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">

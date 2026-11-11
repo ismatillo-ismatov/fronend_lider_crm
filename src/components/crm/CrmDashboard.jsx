@@ -56,10 +56,17 @@ export default function CrmDashboard({ initialTab = 'all' }) {
       setOrders(Array.isArray(ordersData) ? ordersData : []);
     } catch (err) {
       console.error(err);
+      const data = err.response?.data;
       if (err.response?.status === 401) {
         setError('Avtorizatsiya eskirgan. Qaytadan tizimga kiring.');
       } else {
-        setError('Buyurtmalarni yuklashda xatolik yuz berdi. Backend serverni tekshiring.');
+        setError(
+          data?.detail ||
+            data?.error ||
+            (typeof data === 'string' ? data : null) ||
+            err.message ||
+            'Buyurtmalarni yuklashda xatolik yuz berdi. Backend serverni tekshiring.'
+        );
       }
     } finally {
       if (!silent) setLoading(false);
@@ -75,17 +82,10 @@ export default function CrmDashboard({ initialTab = 'all' }) {
   useEffect(() => {
     if (!isAuthenticated) return undefined;
     const handleSync = () => fetchOrders(true);
-    const handleStorage = (e) => {
-      if (!e || e.key === 'lider_crm_sync_signal' || e.key === 'lider_crm_order_overrides') {
-        fetchOrders(true);
-      }
-    };
     window.addEventListener('orders:updated', handleSync);
-    window.addEventListener('storage', handleStorage);
     window.addEventListener('focus', handleSync);
     return () => {
       window.removeEventListener('orders:updated', handleSync);
-      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('focus', handleSync);
     };
   }, [isAuthenticated, fromDate, toDate]);
@@ -122,16 +122,20 @@ export default function CrmDashboard({ initialTab = 'all' }) {
   };
 
   const handleQuickStatusUpdate = async (orderId, newStatus) => {
+    setError(null);
     try {
-      setOrders((prev) =>
-        prev.map((o) =>
-          String(o.pk || o.id) === String(orderId) ? { ...o, status: newStatus } : o
-        )
-      );
       await ordersService.updateOrder(orderId, { status: newStatus });
-      fetchOrders(true);
+      await fetchOrders(true);
     } catch (err) {
       console.error(err);
+      const data = err.response?.data;
+      setError(
+        data?.detail ||
+          data?.error ||
+          (typeof data === 'string' ? data : null) ||
+          err.message ||
+          "Buyurtma holatini o'zgartirishda xatolik yuz berdi."
+      );
     }
   };
 
