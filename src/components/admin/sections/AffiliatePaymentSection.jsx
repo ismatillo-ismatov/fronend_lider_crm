@@ -36,6 +36,8 @@ const STATUS_BADGE = {
   },
 };
 
+const CARD_ERROR_MSG = "Karta raqami aniq 16 ta raqamdan iborat bo'lishi kerak!";
+
 export default function AffiliatePaymentSection({ showForm = true }) {
   const [finances, setFinances] = useState({});
   const [requests, setRequests] = useState([]);
@@ -48,6 +50,7 @@ export default function AffiliatePaymentSection({ showForm = true }) {
   const [amount, setAmount] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [backendCardDetail, setBackendCardDetail] = useState('');
   const [formSuccess, setFormSuccess] = useState('');
 
   const fetchAll = async () => {
@@ -84,14 +87,32 @@ export default function AffiliatePaymentSection({ showForm = true }) {
   const paidAmount = Number(finances.paid_amount || computedPaid || 0);
   const pendingPayouts = Number(finances.pending_payouts || computedPending || 0);
 
+  const handleCardNumberChange = (e) => {
+    const rawVal = e.target.value;
+    const cleaned = rawVal.replace(/\s+/g, '');
+    const formatted = /^\d+$/.test(cleaned)
+      ? cleaned.replace(/(\d{4})(?=\d)/g, '$1 ')
+      : rawVal;
+    setCardNumber(formatted);
+    setBackendCardDetail('');
+    setFormSuccess('');
+
+    if (cleaned.length > 0 && !/^\d{16}$/.test(cleaned)) {
+      setFormError(CARD_ERROR_MSG);
+    } else {
+      setFormError('');
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError('');
+    setBackendCardDetail('');
     setFormSuccess('');
 
-    const rawDigits = cardNumber.replace(/\D/g, '');
-    if (rawDigits.length !== 16) {
-      setFormError("Karta raqami aniq 16 ta raqamdan iborat bo'lishi shart!");
+    const cleanedCard = cardNumber.replace(/\s+/g, '');
+    if (!/^\d{16}$/.test(cleanedCard)) {
+      setFormError(CARD_ERROR_MSG);
       return;
     }
 
@@ -109,7 +130,7 @@ export default function AffiliatePaymentSection({ showForm = true }) {
     setSubmitting(true);
     try {
       await paymentsService.createPaymentRequest({
-        card_number: rawDigits,
+        card_number: cleanedCard,
         card_holder: cardHolder.trim() || undefined,
         amount: numAmount,
       });
@@ -122,13 +143,24 @@ export default function AffiliatePaymentSection({ showForm = true }) {
       console.error(err);
       const data = err.response?.data;
       if (typeof data === 'object' && data !== null) {
-        const msg =
-          data.detail ||
-          data.non_field_errors?.[0] ||
-          data.card_number?.[0] ||
-          data.amount?.[0] ||
-          JSON.stringify(data);
-        setFormError(msg);
+        const cardErr = Array.isArray(data.card_number)
+          ? data.card_number[0]
+          : data.card_number;
+        if (cardErr) {
+          setFormError(CARD_ERROR_MSG);
+          if (String(cardErr) !== CARD_ERROR_MSG) {
+            setBackendCardDetail(String(cardErr));
+          }
+        } else {
+          const msg =
+            data.detail ||
+            data.non_field_errors?.[0] ||
+            data.amount?.[0] ||
+            JSON.stringify(data);
+          setFormError(msg);
+        }
+      } else if (err.response?.status === 400) {
+        setFormError(CARD_ERROR_MSG);
       } else {
         setFormError("So'rov yuborishda xatolik yuz berdi.");
       }
@@ -240,9 +272,19 @@ export default function AffiliatePaymentSection({ showForm = true }) {
             </div>
 
             {formError && (
-              <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs font-semibold flex items-center space-x-2">
+              <div
+                role="alert"
+                className="p-3.5 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs font-semibold flex items-center space-x-2"
+              >
                 <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{formError}</span>
+                <div>
+                  <span>{formError}</span>
+                  {backendCardDetail && (
+                    <span className="block text-[11px] text-red-600/80 mt-0.5">
+                      {backendCardDetail}
+                    </span>
+                  )}
+                </div>
               </div>
             )}
 
@@ -253,7 +295,7 @@ export default function AffiliatePaymentSection({ showForm = true }) {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700">
                   Karta Raqami (16 ta raqam) *
@@ -263,9 +305,8 @@ export default function AffiliatePaymentSection({ showForm = true }) {
                   <input
                     type="text"
                     required
-                    maxLength={19}
-                    value={formatCardNumber(cardNumber)}
-                    onChange={(e) => setCardNumber(e.target.value.replace(/\D/g, '').slice(0, 16))}
+                    value={cardNumber}
+                    onChange={handleCardNumberChange}
                     placeholder="8600 0000 0000 0000"
                     className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono font-bold focus:outline-hidden focus:border-emerald-500 focus:bg-white"
                   />

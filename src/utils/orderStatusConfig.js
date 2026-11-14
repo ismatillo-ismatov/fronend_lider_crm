@@ -28,6 +28,10 @@ export const STATUS_OPTIONS = [
 ];
 
 export function formatCardNumber(val) {
-  const digits = String(val || '').replace(/\D/g, '').slice(0, 16);
-  return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+  const cleaned = String(val || '').replace(/\s+/g, '');
+  if (!cleaned) return '';
+  if (/^\d+$/.test(cleaned)) {
+    return cleaned.replace(/(\d{4})(?=\d)/g, '$1 ');
+  }
+  return String(val || '');
 }
