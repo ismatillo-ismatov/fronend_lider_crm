@@ -76,12 +76,18 @@ async function performTokenRefresh() {
     throw new Error('Refresh cooldown active');
   }
 
-  const refresh = getAuthItem('refresh_token') || getBridgeRefreshToken();
+  const isAdminSession = !getAuthItem('user_role') || getAuthItem('user_role') === 'admin';
+  const refresh =
+    getAuthItem('refresh_token') || (isAdminSession ? getBridgeRefreshToken() : null);
   let lastError = null;
 
-  // 1-qadam: Refresh token yaroqli bo'lsa /api/users/token/refresh/ yoki /api/resresh/ orqali yangilash
+  // 1-qadam: Refresh token yaroqli bo'lsa /api/token/refresh/, /api/users/token/refresh/ yoki /api/resresh/ orqali yangilash
   if (refresh && !isJwtExpired(refresh, 2)) {
-    for (const refreshUrl of ['/api/users/token/refresh/', '/api/resresh/']) {
+    for (const refreshUrl of [
+      '/api/token/refresh/',
+      '/api/users/token/refresh/',
+      '/api/resresh/',
+    ]) {
       try {
         const res = await publicApi.post(refreshUrl, { refresh });
         if (res.data?.access) {
@@ -107,7 +113,8 @@ async function performTokenRefresh() {
   }
 
   // 2-qadam: Aktiv yoki bridge sessiya ma'lumotlari orqali yangi JWT juftligini olish
-  const creds = getSessionCredentials() || getBridgeSessionCredentials();
+  const creds =
+    getSessionCredentials() || (isAdminSession ? getBridgeSessionCredentials() : null);
   if (creds?.u && creds?.p) {
     try {
       const res = await publicApi.post('/api/token/', {
@@ -231,8 +238,15 @@ api.interceptors.response.use(
     }
 
     const status = error.response?.status;
+    const isPaymentEndpoint =
+      reqUrl.includes('/payments/') || reqUrl.includes('/payouts/');
 
-    if (status === 403 && originalRequest && !originalRequest._retriedWithAdminBridge) {
+    if (
+      status === 403 &&
+      !isPaymentEndpoint &&
+      originalRequest &&
+      !originalRequest._retriedWithAdminBridge
+    ) {
       const sentToken = getSentBearerToken(originalRequest);
       const bridgeToken = getBridgeAccessToken();
       if (

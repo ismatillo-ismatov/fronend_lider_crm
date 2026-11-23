@@ -86,6 +86,7 @@ export const AuthProvider = ({ children }) => {
     setAuthItem('user_role', resolvedRole);
 
     const loggedInUser = {
+      id: data.id ?? null,
       username: resolvedUsername,
       token: resolvedToken,
       role: resolvedRole,

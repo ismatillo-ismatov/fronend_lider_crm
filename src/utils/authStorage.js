@@ -248,6 +248,8 @@ export function hydrateTabSessionIfNeeded() {
     tab.setItem('access_token', chosen.access_token);
     if (chosen.refresh_token) {
       tab.setItem('refresh_token', chosen.refresh_token);
+    } else {
+      tab.removeItem('refresh_token');
     }
     tab.setItem('username', chosen.username);
     if (chosen.user_role) {
@@ -256,6 +258,8 @@ export function hydrateTabSessionIfNeeded() {
     tab.removeItem('is_approved_local_session');
     if (chosen.session_key) {
       tab.setItem(SESSION_CRED_KEY, chosen.session_key);
+    } else {
+      tab.removeItem(SESSION_CRED_KEY);
     }
   }
 }
@@ -415,19 +419,23 @@ export function updateTabTokens({ accessToken, refreshToken, isLocal = false }) 
   }
 
   if (local) {
-    if (accessToken) {
+    const isAdminTab = tab?.getItem('user_role') === 'admin' || isLocal;
+    if (accessToken && isAdminTab) {
       local.setItem('backend_bridge_access_token', accessToken);
-      if (tab?.getItem('user_role') === 'admin' || isLocal) {
-        local.setItem('admin_bridge_access_token', accessToken);
-      }
+      local.setItem('admin_bridge_access_token', accessToken);
     }
-    if (refreshToken) {
+    if (refreshToken && isAdminTab) {
       local.setItem('backend_bridge_refresh_token', refreshToken);
-      if (tab?.getItem('user_role') === 'admin' || isLocal) {
-        local.setItem('admin_bridge_refresh_token', refreshToken);
-      }
+      local.setItem('admin_bridge_refresh_token', refreshToken);
     }
   }
+}
+
+export function getAllRoleSessions() {
+  const map = getRoleSessionsMap();
+  return Object.values(map).filter(
+    (s) => s && s.access_token && !isFakeLocalToken(s.access_token)
+  );
 }
 
 export function getBridgeAccessToken() {
@@ -527,7 +535,6 @@ export function clearAllAuthStorage() {
   const tab = getTabStore();
   const local = getLocalStore();
 
-  const currentRole = tab ? tab.getItem('user_role') : null;
   const currentUsername = tab ? tab.getItem('username') : null;
 
   if (tab) {
@@ -542,17 +549,6 @@ export function clearAllAuthStorage() {
 
   if (local) {
     const map = getRoleSessionsMap();
-    if (currentRole && map[currentRole]) {
-      if (
-        !currentUsername ||
-        map[currentRole].username?.toLowerCase() === currentUsername.toLowerCase()
-      ) {
-        delete map[currentRole];
-        saveRoleSessionsMap(map);
-      }
-    }
-
-    // Agar boshqa tablarda faol sessiya qolmagan bo'lsa, legacy localStorage kalitlarini ham tozalaymiz
     const remaining = Object.values(map).filter((s) => s && s.access_token && s.username);
     if (remaining.length === 0) {
       local.removeItem('access_token');

@@ -1,12 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { normalizeRole } from '../../services/authService';
-import { ordersService } from '../../services/ordersService';
+import {
+  computeCourierBalances,
+  getOrderCourierReward,
+  ordersService,
+} from '../../services/ordersService';
+import { paymentsService } from '../../services/paymentsService';
+import { decodeJwtPayload } from '../../utils/authStorage';
 import OrderStatusModal from '../crm/OrderStatusModal';
 import OrderHistoryModal from '../crm/OrderHistoryModal';
 import { STATUS_CONFIG } from '../../utils/orderStatusConfig';
 import AdminLogin from './AdminLogin';
 import AffiliatePaymentSection from './sections/AffiliatePaymentSection';
+import CourierPaymentSection from './sections/CourierPaymentSection';
 import {
   Headphones,
   Truck,
@@ -26,6 +33,7 @@ import {
   LayoutGrid,
   BarChart3,
   CreditCard,
+  Wallet,
 } from 'lucide-react';
 
 export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoToDashboard }) {
@@ -34,13 +42,15 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
   const isAdmin = userRole === 'admin';
   const isCourierPath =
     typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/courier');
+  const isCourierContext = userRole === 'courier' || (isAdmin && isCourierPath);
   const [workspaceMode, setWorkspaceMode] = useState(
-    userRole === 'courier' || (isAdmin && isCourierPath) ? 'courier' : 'operator'
+    isCourierContext ? 'courier' : 'operator'
   ); // 'operator' | 'courier' | 'payments'
   const [activeStatus, setActiveStatus] = useState(
-    userRole === 'courier' || (isAdmin && isCourierPath) ? 'ready' : 'new'
+    isCourierContext ? 'ready' : 'new'
   );
   const [orders, setOrders] = useState([]);
+  const [paymentRequests, setPaymentRequests] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -63,8 +73,12 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const data = await ordersService.getOrders();
+      const [data, reqData] = await Promise.all([
+        ordersService.getOrders(),
+        paymentsService.getPaymentRequests().catch(() => []),
+      ]);
       setOrders(Array.isArray(data) ? data : []);
+      setPaymentRequests(Array.isArray(reqData) ? reqData : reqData?.results || []);
     } catch (err) {
       console.error(err);
       const data = err.response?.data;
@@ -107,10 +121,17 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
     return s;
   };
 
+  const jwtClaims = user?.token ? decodeJwtPayload(user.token) : null;
+  const currentUserId = user?.id ?? jwtClaims?.user_id ?? null;
+
   const quickChangeStatus = async (orderId, newStatus) => {
     setError(null);
     try {
-      await ordersService.updateOrder(orderId, { status: newStatus });
+      const payload = { status: newStatus };
+      if (userRole === 'courier' && currentUserId) {
+        payload.courier = Number(currentUserId);
+      }
+      await ordersService.updateOrder(orderId, payload);
       await fetchQueue(true);
     } catch (err) {
       console.error(err);
@@ -129,6 +150,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
     'ready',
     'delivering',
     'delivered',
+    'archived',
     'later',
     'returned',
   ]);
@@ -142,11 +164,18 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
     if (tabId === 'all') {
       if (workspaceMode === 'courier') {
         // Kuryer "Barchasi (Aktiv)" tabida faqat topshirilishi kerak bo'lgan aktiv buyurtmalarni ko'radi
-        return workspaceOrders.filter(
-          (o) => normalizeStatus(o.status) !== 'delivered' && normalizeStatus(o.status) !== 'returned'
-        ).length;
+        return workspaceOrders.filter((o) => {
+          const st = normalizeStatus(o.status);
+          return st !== 'delivered' && st !== 'archived' && st !== 'returned';
+        }).length;
       }
       return workspaceOrders.length;
+    }
+    if (workspaceMode === 'courier' && tabId === 'delivered') {
+      return workspaceOrders.filter((o) => {
+        const st = normalizeStatus(o.status);
+        return st === 'delivered' || st === 'archived';
+      }).length;
     }
     return workspaceOrders.filter(
       (o) => normalizeStatus(o.status) === normalizeStatus(tabId)
@@ -229,15 +258,21 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
 
   const currentTabs = workspaceMode === 'operator' ? operatorTabs : courierTabs;
 
+  const courierBalances = computeCourierBalances(orders, paymentRequests, user);
+
   const displayedOrders = workspaceOrders.filter((order) => {
     const st = normalizeStatus(order.status);
     if (activeStatus === 'all') {
       if (workspaceMode === 'courier') {
-        return st !== 'delivered' && st !== 'returned';
+        return st !== 'delivered' && st !== 'archived' && st !== 'returned';
       }
       return true;
     }
-    if (st !== normalizeStatus(activeStatus)) {
+    if (workspaceMode === 'courier' && activeStatus === 'delivered') {
+      if (st !== 'delivered' && st !== 'archived') {
+        return false;
+      }
+    } else if (st !== normalizeStatus(activeStatus)) {
       return false;
     }
     if (searchQuery.trim()) {
@@ -322,7 +357,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
               }`}
             >
               <CreditCard className="w-3.5 h-3.5" />
-              <span>To'lov (Pul yechish)</span>
+              <span>To&apos;lovlar / Balans</span>
             </button>
           </div>
 
@@ -375,9 +410,95 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
         {workspaceMode === 'payments' ? (
-          <AffiliatePaymentSection showForm={true} />
+          isCourierContext || userRole === 'courier' ? (
+            <CourierPaymentSection
+              showForm={true}
+              initialOrders={orders}
+              onDataUpdated={() => fetchQueue(true)}
+            />
+          ) : (
+            <AffiliatePaymentSection showForm={true} />
+          )
         ) : (
           <>
+            {/* Courier Financial Balance Cards */}
+            {workspaceMode === 'courier' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-gradient-to-br from-emerald-600 to-teal-800 text-white p-5 rounded-3xl shadow-md flex items-center justify-between">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold text-emerald-100 uppercase tracking-widest block">
+                      Asosiy balans (Yechib olish mumkin)
+                    </span>
+                    <p className="text-2xl font-black">
+                      {Number(courierBalances.availableBalance).toLocaleString()}{' '}
+                      <span className="text-xs font-bold">so&apos;m</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setWorkspaceMode('payments')}
+                      className="inline-flex items-center space-x-1 text-[11px] font-extrabold text-white bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-lg transition cursor-pointer mt-1"
+                    >
+                      <CreditCard className="w-3 h-3" />
+                      <span>Pul yechish →</span>
+                    </button>
+                  </div>
+                  <div className="w-11 h-11 bg-white/15 rounded-2xl flex items-center justify-center shrink-0">
+                    <Wallet className="w-5 h-5 text-white" />
+                  </div>
+                </div>
+
+                <div className="bg-slate-900 text-white p-5 rounded-3xl border border-slate-800 shadow-md flex items-center justify-between">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest block">
+                      Jami topilgan (Yetkazilgan buyurtmalardan)
+                    </span>
+                    <p className="text-2xl font-black">
+                      {Number(courierBalances.totalEarned).toLocaleString()}{' '}
+                      <span className="text-xs font-bold text-slate-300">so&apos;m</span>
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Yetkazilgan ({courierBalances.deliveredCount} ta delivered / archived)
+                    </p>
+                  </div>
+                  <div className="w-11 h-11 bg-emerald-400/15 text-emerald-400 rounded-2xl flex items-center justify-center border border-emerald-400/20 shrink-0">
+                    <Truck className="w-5 h-5" />
+                  </div>
+                </div>
+
+                <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs flex items-center justify-between">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
+                      Kutilayotgan to&apos;lovlar
+                    </span>
+                    <p className="text-2xl font-black text-amber-600">
+                      {Number(courierBalances.pendingPayouts).toLocaleString()}{' '}
+                      <span className="text-xs font-bold">so&apos;m</span>
+                    </p>
+                    <p className="text-[11px] text-slate-500">Kutilmoqda (pending) so&apos;rovlar</p>
+                  </div>
+                  <div className="w-11 h-11 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center border border-amber-200 shrink-0">
+                    <Clock className="w-5 h-5" />
+                  </div>
+                </div>
+
+                <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs flex items-center justify-between">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
+                      To&apos;lab berilgan
+                    </span>
+                    <p className="text-2xl font-black text-emerald-600">
+                      {Number(courierBalances.paidAmount).toLocaleString()}{' '}
+                      <span className="text-xs font-bold">so&apos;m</span>
+                    </p>
+                    <p className="text-[11px] text-slate-500">Tasdiqlangan (paid) to&apos;lovlar</p>
+                  </div>
+                  <div className="w-11 h-11 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center border border-emerald-200 shrink-0">
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Status Filter Tabs & Search */}
         <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-2xs space-y-4">
           <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -502,6 +623,11 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                         <span className="font-bold text-slate-800">
                           {order.product_name || `Tovar #${order.product || '—'}`}
                         </span>
+                        {workspaceMode === 'courier' && (
+                          <span className="block text-[10px] text-emerald-700 font-extrabold mt-0.5">
+                            Kuryer ulushi: +{getOrderCourierReward(order).toLocaleString()} so&apos;m
+                          </span>
+                        )}
                         {(order.stream_name || order.stream || order.affiliate_username) && (
                           <span className="block text-[10px] text-purple-700 font-bold mt-0.5">
                             Oqim: {order.stream_name || order.affiliate_username || `#${order.stream}`}

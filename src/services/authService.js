@@ -4,6 +4,7 @@ import {
   clearAllAuthStorage,
   decodeJwtPayload,
   getAuthItem,
+  getBridgeAccessToken,
   saveTabSession,
   setAuthItem,
 } from '../utils/authStorage.js';
@@ -18,7 +19,18 @@ export function normalizeRole(role, username = '', isSuperuser = false) {
   }
 
   if (r === 'oprator' || r === 'operator') return 'operator';
-  if (r === 'courier' || r === 'kuryer') return 'courier';
+  if (
+    r === 'courier' ||
+    r === 'kuryer' ||
+    r === 'kuliyer' ||
+    r === 'kulyer' ||
+    r === 'curier' ||
+    r === 'culier' ||
+    r === 'kurier' ||
+    r === 'couirer'
+  ) {
+    return 'courier';
+  }
   if (r === 'affiliate' || r === 'affiliete' || r === 'targetolog') return 'affiliate';
   if (r === 'admin' || r === 'superadmin' || r === 'superuser' || r === 'staff') {
     return 'admin';
@@ -49,7 +61,14 @@ function detectNonAdminKeywordRole(username) {
   if (lower === 'madina' || lower.includes('operator') || lower.includes('oprator')) {
     return 'operator';
   }
-  if (lower.includes('courier') || lower.includes('kuryer')) {
+  if (
+    lower.includes('courier') ||
+    lower.includes('kuryer') ||
+    lower.includes('kuliy') ||
+    lower.includes('kulyer') ||
+    lower.includes('curier') ||
+    lower.includes('kurier')
+  ) {
     return 'courier';
   }
   if (
@@ -252,6 +271,33 @@ export const authService = {
       // ignore
     }
 
+    if (!backendUserRecord) {
+      const bridgeToken = getBridgeAccessToken();
+      if (bridgeToken) {
+        try {
+          const uRes = await publicApi.get('/api/users/', {
+            headers: { Authorization: `Bearer ${bridgeToken}` },
+          });
+          const rawList = Array.isArray(uRes.data)
+            ? uRes.data
+            : Array.isArray(uRes.data?.results)
+            ? uRes.data.results
+            : [];
+          backendUserRecord =
+            rawList.find(
+              (u) =>
+                String(u?.username || '').trim().toLowerCase() === cleanUsername.toLowerCase()
+            ) || null;
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    if (!backendUserRecord) {
+      backendUserRecord = usersService.findLocalUserByUsername(cleanUsername);
+    }
+
     const isAdminAccount =
       isExplicitAdminUsername(cleanUsername) ||
       data.role === 'admin' ||
@@ -312,6 +358,27 @@ export const authService = {
       localUser: backendUserRecord,
     });
 
+    const resolvedUserId =
+      backendUserRecord?.id ??
+      data.user?.id ??
+      data.id ??
+      jwtClaims?.user_id ??
+      null;
+
+    if (
+      resolvedRole === 'admin' &&
+      backendUserRecord?.id &&
+      String(backendUserRecord.role || '').toLowerCase() !== 'admin'
+    ) {
+      publicApi
+        .patch(
+          `/api/users/${backendUserRecord.id}/`,
+          { role: 'admin' },
+          { headers: { Authorization: `Bearer ${accessToken}` } }
+        )
+        .catch(() => null);
+    }
+
     saveTabSession({
       accessToken,
       refreshToken: refreshToken || '',
@@ -323,6 +390,7 @@ export const authService = {
 
     return {
       ...data,
+      id: resolvedUserId,
       access: accessToken,
       username: cleanUsername,
       role: resolvedRole,
@@ -380,6 +448,11 @@ export const authService = {
     if (role !== storedRole) {
       setAuthItem('user_role', role);
     }
-    return { username, token, role };
+    return {
+      id: jwtClaims?.user_id ?? null,
+      username,
+      token,
+      role,
+    };
   },
 };

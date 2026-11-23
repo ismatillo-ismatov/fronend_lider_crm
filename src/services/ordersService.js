@@ -1,5 +1,5 @@
 import api, { publicApi } from './api.js';
-import { getAuthItem, getBridgeAccessToken } from '../utils/authStorage.js';
+import { decodeJwtPayload, getAuthItem, getBridgeAccessToken } from '../utils/authStorage.js';
 import {
   getCachedProductsList,
   getMappedProductForStream,
@@ -169,7 +169,153 @@ function enrichOrderFromBackend(order, productsMap = {}) {
     merged.edvirtiser_share = shareVal;
   }
 
+  if (
+    order.courier_reward !== undefined &&
+    order.courier_reward !== null &&
+    order.courier_reward !== ''
+  ) {
+    const parsedReward = parseFloat(order.courier_reward);
+    if (!Number.isNaN(parsedReward)) {
+      merged.courier_reward = parsedReward;
+    }
+  }
+
   return merged;
+}
+
+export function getOrderCourierReward(order) {
+  const raw = order?.courier_reward;
+  if (raw !== undefined && raw !== null && raw !== '') {
+    const parsed = parseFloat(raw);
+    if (!Number.isNaN(parsed)) {
+      return parsed;
+    }
+  }
+  return 30000;
+}
+
+export function computeCourierBalances(orders = [], paymentRequests = [], user = null) {
+  const list = Array.isArray(orders) ? orders : [];
+  const reqs = Array.isArray(paymentRequests) ? paymentRequests : [];
+
+  const jwtClaims = user?.token ? decodeJwtPayload(user.token) : null;
+  const currentUserId = user?.id ?? jwtClaims?.user_id ?? null;
+  const currentUsername = String(user?.username || '').trim().toLowerCase();
+  const rawRole = String(user?.role || '').trim().toLowerCase();
+  const isCourierRole = rawRole === 'courier' || rawRole === 'kuryer';
+
+  const completedOrders = list.filter((o) => {
+    const st = normalizeStatusValue(o?.status);
+    return st === 'delivered' || st === 'archived';
+  });
+
+  const anyOrderHasCourierField = list.some(
+    (o) =>
+      o &&
+      typeof o === 'object' &&
+      ('courier' in o || 'courier_id' in o || 'courier_username' in o)
+  );
+
+  const anyCompletedAssigned = completedOrders.some((o) => {
+    const rawCourier = o?.courier ?? o?.courier_id;
+    return (
+      (rawCourier !== undefined && rawCourier !== null && rawCourier !== '') ||
+      Boolean(o?.courier_username)
+    );
+  });
+
+  const courierDeliveredOrders = completedOrders.filter((o) => {
+    if (!isCourierRole) {
+      return true;
+    }
+    if (!anyOrderHasCourierField || !anyCompletedAssigned) {
+      return true;
+    }
+
+    const rawCourier = o?.courier ?? o?.courier_id;
+    const orderCourierId =
+      rawCourier && typeof rawCourier === 'object'
+        ? rawCourier.id ?? rawCourier.pk
+        : rawCourier;
+    const orderCourierUsername = String(
+      o?.courier_username ||
+        (rawCourier && typeof rawCourier === 'object' ? rawCourier.username : '') ||
+        ''
+    )
+      .trim()
+      .toLowerCase();
+
+    if (
+      currentUserId !== null &&
+      currentUserId !== undefined &&
+      orderCourierId !== undefined &&
+      orderCourierId !== null &&
+      orderCourierId !== ''
+    ) {
+      return String(orderCourierId) === String(currentUserId);
+    }
+
+    if (currentUsername && orderCourierUsername) {
+      return orderCourierUsername === currentUsername;
+    }
+
+    return false;
+  });
+
+  const ownRequests = reqs.filter((r) => {
+    if (!isCourierRole) return true;
+    const reqUserId =
+      r?.user && typeof r.user === 'object' ? r.user.id ?? r.user.pk : r?.user;
+    const reqUsername = String(
+      r?.username ||
+        r?.user_username ||
+        (r?.user && typeof r.user === 'object' ? r.user.username : '') ||
+        ''
+    )
+      .trim()
+      .toLowerCase();
+
+    if (
+      currentUserId !== null &&
+      currentUserId !== undefined &&
+      reqUserId !== undefined &&
+      reqUserId !== null &&
+      reqUserId !== ''
+    ) {
+      return String(reqUserId) === String(currentUserId);
+    }
+
+    if (currentUsername && reqUsername) {
+      return reqUsername === currentUsername;
+    }
+
+    return true;
+  });
+
+  const totalEarned = courierDeliveredOrders.reduce(
+    (sum, o) => sum + getOrderCourierReward(o),
+    0
+  );
+
+  const pendingPayouts = ownRequests
+    .filter((r) => String(r?.status || '').trim().toLowerCase() === 'pending')
+    .reduce((sum, r) => sum + (Number(r?.amount) || 0), 0);
+
+  const paidAmount = ownRequests
+    .filter((r) => String(r?.status || '').trim().toLowerCase() === 'paid')
+    .reduce((sum, r) => sum + (Number(r?.amount) || 0), 0);
+
+  const availableBalance = totalEarned - (pendingPayouts + paidAmount);
+
+  return {
+    totalEarned,
+    pendingPayouts,
+    paidAmount,
+    availableBalance,
+    deliveredCount: courierDeliveredOrders.length,
+    courierDeliveredOrders,
+    ownRequests,
+  };
 }
 
 function filterOrdersList(list = [], params = {}) {
@@ -432,14 +578,63 @@ export const ordersService = {
 
     try {
       const response = await api.patch(`/api/orders/orders/${id}/`, backendPayload);
+      let resData = response.data;
+      if (
+        backendPayload.courier &&
+        resData &&
+        typeof resData === 'object' &&
+        'courier' in resData &&
+        !resData.courier
+      ) {
+        const bridgeToken = getBridgeAccessToken();
+        if (bridgeToken) {
+          try {
+            const bridgeAssignRes = await publicApi.patch(
+              `/api/orders/orders/${id}/`,
+              { courier: Number(backendPayload.courier) },
+              { headers: { Authorization: `Bearer ${bridgeToken}` } }
+            );
+            resData = bridgeAssignRes.data || resData;
+          } catch {
+            // ignore
+          }
+        }
+      }
       emitOrdersUpdatedSignal();
-      return response.data;
+      return resData;
     } catch (err) {
+      if (
+        err.response?.status === 400 &&
+        backendPayload.courier !== undefined &&
+        Object.keys(backendPayload).length > 1
+      ) {
+        try {
+          const withoutCourier = { ...backendPayload };
+          delete withoutCourier.courier;
+          const retryRes = await api.patch(`/api/orders/orders/${id}/`, withoutCourier);
+          const bridgeToken = getBridgeAccessToken();
+          if (bridgeToken && backendPayload.courier) {
+            try {
+              await publicApi.patch(
+                `/api/orders/orders/${id}/`,
+                { courier: Number(backendPayload.courier) },
+                { headers: { Authorization: `Bearer ${bridgeToken}` } }
+              );
+            } catch {
+              // ignore
+            }
+          }
+          emitOrdersUpdatedSignal();
+          return retryRes.data;
+        } catch {
+          // continue
+        }
+      }
       const bridgeToken = getBridgeAccessToken();
       if (bridgeToken) {
         const bridgeRes = await publicApi.patch(
           `/api/orders/orders/${id}/`,
-          backendPayload.status ? { status: backendPayload.status } : backendPayload,
+          backendPayload,
           {
             headers: { Authorization: `Bearer ${bridgeToken}` },
           }

@@ -18,6 +18,7 @@ import GlobalAuditHistory from '../crm/GlobalAuditHistory';
 import GenericAdminSection from './sections/GenericAdminSection';
 import { ordersService } from '../../services/ordersService';
 import { usersService } from '../../services/usersService';
+import { paymentsService } from '../../services/paymentsService';
 
 export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToDashboard }) {
   const { isAuthenticated, user } = useAuth();
@@ -25,6 +26,7 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [orders, setOrders] = useState([]);
   const [usersList, setUsersList] = useState([]);
+  const [paymentsList, setPaymentsList] = useState([]);
   const [dashboardData, setDashboardData] = useState(null);
   const [adminError, setAdminError] = useState('');
 
@@ -60,6 +62,12 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
             "Foydalanuvchilarni backenddan yuklashda xatolik yuz berdi.";
           setAdminError(msg);
         });
+      paymentsService
+        .getPaymentRequests()
+        .then((pData) => {
+          setPaymentsList(Array.isArray(pData) ? pData : []);
+        })
+        .catch(() => {});
     }
   };
 
@@ -72,10 +80,12 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
     const handleSync = () => refreshAdminData();
     window.addEventListener('orders:updated', handleSync);
     window.addEventListener('users:updated', handleSync);
+    window.addEventListener('payments:updated', handleSync);
     window.addEventListener('focus', handleSync);
     return () => {
       window.removeEventListener('orders:updated', handleSync);
       window.removeEventListener('users:updated', handleSync);
+      window.removeEventListener('payments:updated', handleSync);
       window.removeEventListener('focus', handleSync);
     };
   }, [isAuthenticated, isAdmin]);
@@ -124,11 +134,23 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
     );
   }).length;
 
+  const courierPaymentsCount = paymentsList.filter((req) => {
+    const r = String(req?.user_role || req?.role || '').trim().toLowerCase();
+    return (
+      r.includes('courier') ||
+      r.includes('kuryer') ||
+      r.includes('kuliy') ||
+      Number(req?.amount || 0) >= 5000
+    );
+  }).length;
+
   const stats = {
     usersCount: usersList.length,
     ordersCount: orders.length,
     returnedCount: countByStatus('returned'),
     courierPackagesCount: courierPackagesTotal || orders.length,
+    paymentsCount: paymentsList.length,
+    courierPaymentsCount,
     newOrdersCount: countByStatus('new'),
     readyCount: countByStatus('ready'),
     deliveringCount: countByStatus('delivering'),
@@ -209,6 +231,10 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
             <AdminPaymentRequestsSection defaultRole="affiliate" />
           )}
 
+          {activeMenu === 'payment_courier' && (
+            <AdminPaymentRequestsSection defaultRole="courier" />
+          )}
+
           {activeMenu === 'payment_operator' && (
             <AdminPaymentRequestsSection defaultRole="operator" />
           )}
@@ -238,6 +264,7 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
             'returned_orders',
             'payment_admin',
             'payment_affiliate',
+            'payment_courier',
             'payment_operator',
             'products',
             'categories',

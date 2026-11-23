@@ -132,7 +132,18 @@ export function normalizeBackendRole(role) {
   const r = String(role || '').trim().toLowerCase();
   if (r === 'affiliete' || r === 'affiliate' || r === 'targetolog') return 'affiliate';
   if (r === 'oprator' || r === 'operator') return 'operator';
-  if (r === 'courier' || r === 'kuryer') return 'courier';
+  if (
+    r === 'courier' ||
+    r === 'kuryer' ||
+    r === 'kuliyer' ||
+    r === 'kulyer' ||
+    r === 'curier' ||
+    r === 'culier' ||
+    r === 'kurier' ||
+    r === 'couirer'
+  ) {
+    return 'courier';
+  }
   if (r === 'admin' || r === 'superadmin' || r === 'superuser') return 'admin';
   return r || 'operator';
 }

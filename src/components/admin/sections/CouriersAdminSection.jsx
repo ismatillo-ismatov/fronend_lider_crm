@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Bike, Plus, Search, CheckCircle } from 'lucide-react';
 import UsersApprovalAdminSection from './UsersApprovalAdminSection';
+import AdminPaymentRequestsSection from './AdminPaymentRequestsSection';
 import { usersService } from '../../../services/usersService';
+import { getOrderCourierReward } from '../../../services/ordersService';
 
 export default function CouriersAdminSection({ orders = [], onSelectOrder }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -52,6 +54,7 @@ export default function CouriersAdminSection({ orders = [], onSelectOrder }) {
       ordersCount: 0,
       activeOrders: 0,
       deliveredOrders: 0,
+      earnedReward: 0,
     };
   });
 
@@ -78,15 +81,18 @@ export default function CouriersAdminSection({ orders = [], onSelectOrder }) {
         ordersCount: 0,
         activeOrders: 0,
         deliveredOrders: 0,
+        earnedReward: 0,
       };
     }
 
     couriersMap[key].ordersCount += 1;
-    if (o.status === 'delivering' || o.status === 'ready' || o.status === 'later') {
+    const st = String(o.status || '').trim().toLowerCase();
+    if (st === 'delivering' || st === 'ready' || st === 'later') {
       couriersMap[key].activeOrders += 1;
     }
-    if (o.status === 'delivered' || o.status === 'archived') {
+    if (st === 'delivered' || st === 'archived') {
       couriersMap[key].deliveredOrders += 1;
+      couriersMap[key].earnedReward += getOrderCourierReward(o);
     }
   });
 
@@ -151,6 +157,7 @@ export default function CouriersAdminSection({ orders = [], onSelectOrder }) {
                 <th className="px-5 py-4">Jami Paketlar</th>
                 <th className="px-5 py-4">Yo'lda</th>
                 <th className="px-5 py-4">Topshirilgan</th>
+                <th className="px-5 py-4">Topilgan Ulush</th>
                 <th className="px-5 py-4 text-right">Amallar</th>
               </tr>
             </thead>
@@ -194,6 +201,9 @@ export default function CouriersAdminSection({ orders = [], onSelectOrder }) {
                   <td className="px-5 py-4 font-extrabold text-emerald-600">
                     {courier.deliveredOrders} ta
                   </td>
+                  <td className="px-5 py-4 font-black text-slate-900">
+                    {Number(courier.earnedReward || 0).toLocaleString()} so&apos;m
+                  </td>
                   <td className="px-5 py-4 text-right">
                     <div className="inline-flex items-center space-x-2">
                       {courier.approvalStatus === 'pending' && (
@@ -235,6 +245,9 @@ export default function CouriersAdminSection({ orders = [], onSelectOrder }) {
           </table>
         </div>
       </div>
+
+      {/* Kuryerlarning Pul Yechish So'rovlari */}
+      <AdminPaymentRequestsSection defaultRole="courier" />
     </div>
   );
 }
