@@ -3,6 +3,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { paymentsService } from '../../../services/paymentsService';
 import {
   computeCourierBalances,
+  computeOperatorBalances,
   ordersService,
 } from '../../../services/ordersService';
 import { decodeJwtPayload } from '../../../utils/authStorage';
@@ -21,6 +22,7 @@ import {
   Banknote,
   Sparkles,
   Truck,
+  Headphones,
 } from 'lucide-react';
 
 const STATUS_BADGE = {
@@ -77,6 +79,7 @@ export default function CourierPaymentSection({
   showForm = true,
   initialOrders = null,
   onDataUpdated = null,
+  role = null,
 }) {
   const { user } = useAuth();
   const [orders, setOrders] = useState(Array.isArray(initialOrders) ? initialOrders : []);
@@ -96,16 +99,70 @@ export default function CourierPaymentSection({
 
   const jwtClaims = user?.token ? decodeJwtPayload(user.token) : null;
   const currentUserId = user?.id ?? jwtClaims?.user_id ?? null;
+  const currentUsername = String(user?.username || '').trim().toLowerCase();
 
-  const ensureCourierLinkedOnDeliveredOrders = async (ordersList) => {
+  const rawUserRole = String(user?.role || '').trim().toLowerCase();
+  const isOperatorPath =
+    typeof window !== 'undefined' &&
+    window.location.pathname.toLowerCase().startsWith('/operator');
+  const effectiveRole =
+    role ||
+    (rawUserRole === 'operator' || rawUserRole === 'oprator'
+      ? 'operator'
+      : rawUserRole === 'courier' || rawUserRole === 'kuryer'
+      ? 'courier'
+      : isOperatorPath
+      ? 'operator'
+      : 'courier');
+  const isOperator = effectiveRole === 'operator';
+  const roleLabel = isOperator ? 'Operator' : 'Kuryer';
+  const EarnedIcon = isOperator ? Headphones : Truck;
+
+  const ensureWorkerLinkedOnDeliveredOrders = async (ordersList) => {
     if (!currentUserId) return ordersList;
     const rawRole = String(user?.role || '').trim().toLowerCase();
-    if (rawRole !== 'courier' && rawRole !== 'kuryer') return ordersList;
 
     const completed = (Array.isArray(ordersList) ? ordersList : []).filter((o) => {
       const st = String(o?.status || '').trim().toLowerCase();
       return st === 'delivered' || st === 'archived';
     });
+
+    if (isOperator && (rawRole === 'operator' || rawRole === 'oprator')) {
+      const alreadyHasAssigned = completed.some((o) => {
+        const rawOp = o?.operator ?? o?.operator_id;
+        const opId = rawOp && typeof rawOp === 'object' ? rawOp.id ?? rawOp.pk : rawOp;
+        const opUname = String(
+          o?.operator_username ||
+            (rawOp && typeof rawOp === 'object' ? rawOp.username : '') ||
+            ''
+        )
+          .trim()
+          .toLowerCase();
+        return (
+          String(opId ?? '') === String(currentUserId) ||
+          (currentUsername && opUname === currentUsername)
+        );
+      });
+      if (alreadyHasAssigned) return ordersList;
+
+      const unassignedCompleted = completed.filter(
+        (o) => !o?.operator && !o?.operator_id && !o?.operator_username
+      );
+      if (unassignedCompleted.length === 0) return ordersList;
+
+      await Promise.all(
+        unassignedCompleted.map((o) =>
+          ordersService
+            .updateOrder(o.pk || o.id, { operator: Number(currentUserId) })
+            .catch(() => null)
+        )
+      );
+
+      const refreshed = await ordersService.getOrders().catch(() => ordersList);
+      return Array.isArray(refreshed) ? refreshed : ordersList;
+    }
+
+    if (rawRole !== 'courier' && rawRole !== 'kuryer') return ordersList;
 
     const alreadyHasAssigned = completed.some(
       (o) => String(o?.courier ?? o?.courier_id ?? '') === String(currentUserId)
@@ -137,7 +194,7 @@ export default function CourierPaymentSection({
         ordersService.getOrders(),
         paymentsService.getPaymentRequests(),
       ]);
-      const normalizedOrders = await ensureCourierLinkedOnDeliveredOrders(
+      const normalizedOrders = await ensureWorkerLinkedOnDeliveredOrders(
         Array.isArray(ordersData) ? ordersData : []
       );
       setOrders(normalizedOrders);
@@ -181,7 +238,9 @@ export default function CourierPaymentSection({
     availableBalance,
     deliveredCount,
     ownRequests,
-  } = computeCourierBalances(orders, allRequests, user);
+  } = isOperator
+    ? computeOperatorBalances(orders, allRequests, user)
+    : computeCourierBalances(orders, allRequests, user);
 
   const filteredRequests = ownRequests.filter((r) => {
     if (!statusFilter || statusFilter === 'all') return true;
@@ -225,10 +284,11 @@ export default function CourierPaymentSection({
 
     setSubmitting(true);
     try {
-      await ensureCourierLinkedOnDeliveredOrders(orders);
+      await ensureWorkerLinkedOnDeliveredOrders(orders);
       const payload = {
         card_number: cleanedCard,
-        card_holder: cardHolder.trim() || user?.username || 'KURYER',
+        card_holder:
+          cardHolder.trim() || user?.username || (isOperator ? 'OPERATOR' : 'KURYER'),
         amount: numAmount,
       };
       await paymentsService.createPaymentRequest(payload);
@@ -315,7 +375,7 @@ export default function CourierPaymentSection({
             </p>
           </div>
           <div className="w-11 h-11 bg-emerald-400/15 text-emerald-400 rounded-2xl flex items-center justify-center border border-emerald-400/20 shrink-0">
-            <Truck className="w-5 h-5" />
+            <EarnedIcon className="w-5 h-5" />
           </div>
         </div>
 
@@ -376,7 +436,7 @@ export default function CourierPaymentSection({
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-400 flex items-center space-x-1">
                   <Sparkles className="w-3 h-3" />
-                  <span>LiderMarket • Kuryer Payout Card</span>
+                  <span>LiderMarket • {roleLabel} Payout Card</span>
                 </span>
                 <CreditCard className="w-5 h-5 text-slate-400" />
               </div>
@@ -480,7 +540,7 @@ export default function CourierPaymentSection({
                     required
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    placeholder="30000"
+                    placeholder={isOperator ? '4000' : '30000'}
                     className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-extrabold focus:outline-hidden focus:border-emerald-500 focus:bg-white"
                   />
                 </div>
@@ -519,7 +579,7 @@ export default function CourierPaymentSection({
                 Pul Yechish So&apos;rovlari Tarixi
               </h3>
               <p className="text-xs text-slate-500">
-                Kuryer tomonidan yuborilgan barcha to&apos;lov so&apos;rovlari va ularning holati
+                {roleLabel} tomonidan yuborilgan barcha to&apos;lov so&apos;rovlari va ularning holati
               </p>
             </div>
 

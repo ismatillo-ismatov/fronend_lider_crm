@@ -3,7 +3,9 @@ import { useAuth } from '../../context/AuthContext';
 import { normalizeRole } from '../../services/authService';
 import {
   computeCourierBalances,
+  computeOperatorBalances,
   getOrderCourierReward,
+  getOrderOperatorReward,
   ordersService,
 } from '../../services/ordersService';
 import { paymentsService } from '../../services/paymentsService';
@@ -12,7 +14,6 @@ import OrderStatusModal from '../crm/OrderStatusModal';
 import OrderHistoryModal from '../crm/OrderHistoryModal';
 import { STATUS_CONFIG } from '../../utils/orderStatusConfig';
 import AdminLogin from './AdminLogin';
-import AffiliatePaymentSection from './sections/AffiliatePaymentSection';
 import CourierPaymentSection from './sections/CourierPaymentSection';
 import {
   Headphones,
@@ -46,6 +47,9 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
   const [workspaceMode, setWorkspaceMode] = useState(
     isCourierContext ? 'courier' : 'operator'
   ); // 'operator' | 'courier' | 'payments'
+  const [activeWorkerRole, setActiveWorkerRole] = useState(
+    isCourierContext ? 'courier' : 'operator'
+  );
   const [activeStatus, setActiveStatus] = useState(
     isCourierContext ? 'ready' : 'new'
   );
@@ -58,9 +62,11 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
   useEffect(() => {
     if (userRole === 'courier') {
       setWorkspaceMode('courier');
+      setActiveWorkerRole('courier');
       setActiveStatus('ready');
     } else if (userRole === 'operator') {
       setWorkspaceMode('operator');
+      setActiveWorkerRole('operator');
       setActiveStatus('new');
     }
   }, [userRole]);
@@ -104,9 +110,11 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
     if (!isAuthenticated) return undefined;
     const handleSync = () => fetchQueue(true);
     window.addEventListener('orders:updated', handleSync);
+    window.addEventListener('payments:updated', handleSync);
     window.addEventListener('focus', handleSync);
     return () => {
       window.removeEventListener('orders:updated', handleSync);
+      window.removeEventListener('payments:updated', handleSync);
       window.removeEventListener('focus', handleSync);
     };
   }, [isAuthenticated]);
@@ -130,6 +138,9 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
       const payload = { status: newStatus };
       if (userRole === 'courier' && currentUserId) {
         payload.courier = Number(currentUserId);
+      }
+      if (userRole === 'operator' && currentUserId) {
+        payload.operator = Number(currentUserId);
       }
       await ordersService.updateOrder(orderId, payload);
       await fetchQueue(true);
@@ -258,7 +269,19 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
 
   const currentTabs = workspaceMode === 'operator' ? operatorTabs : courierTabs;
 
+  const effectiveWorkerRole =
+    userRole === 'courier'
+      ? 'courier'
+      : userRole === 'operator'
+      ? 'operator'
+      : activeWorkerRole;
+
   const courierBalances = computeCourierBalances(orders, paymentRequests, user);
+  const operatorBalances = computeOperatorBalances(orders, paymentRequests, user);
+  const activeBalances =
+    workspaceMode === 'courier' || effectiveWorkerRole === 'courier'
+      ? courierBalances
+      : operatorBalances;
 
   const displayedOrders = workspaceOrders.filter((order) => {
     const st = normalizeStatus(order.status);
@@ -318,6 +341,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                 type="button"
                 onClick={() => {
                   setWorkspaceMode('operator');
+                  setActiveWorkerRole('operator');
                   setActiveStatus('new');
                 }}
                 className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
@@ -335,6 +359,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                 type="button"
                 onClick={() => {
                   setWorkspaceMode('courier');
+                  setActiveWorkerRole('courier');
                   setActiveStatus('ready');
                 }}
                 className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
@@ -357,7 +382,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
               }`}
             >
               <CreditCard className="w-3.5 h-3.5" />
-              <span>To&apos;lovlar / Balans</span>
+              <span>Pul so&apos;rovi / Balans</span>
             </button>
           </div>
 
@@ -410,19 +435,16 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
         {workspaceMode === 'payments' ? (
-          isCourierContext || userRole === 'courier' ? (
-            <CourierPaymentSection
-              showForm={true}
-              initialOrders={orders}
-              onDataUpdated={() => fetchQueue(true)}
-            />
-          ) : (
-            <AffiliatePaymentSection showForm={true} />
-          )
+          <CourierPaymentSection
+            role={effectiveWorkerRole}
+            showForm={true}
+            initialOrders={orders}
+            onDataUpdated={() => fetchQueue(true)}
+          />
         ) : (
           <>
-            {/* Courier Financial Balance Cards */}
-            {workspaceMode === 'courier' && (
+            {/* Operator & Courier Financial Balance Cards */}
+            {(workspaceMode === 'courier' || workspaceMode === 'operator') && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-gradient-to-br from-emerald-600 to-teal-800 text-white p-5 rounded-3xl shadow-md flex items-center justify-between">
                   <div className="space-y-1">
@@ -430,7 +452,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                       Asosiy balans (Yechib olish mumkin)
                     </span>
                     <p className="text-2xl font-black">
-                      {Number(courierBalances.availableBalance).toLocaleString()}{' '}
+                      {Number(activeBalances.availableBalance).toLocaleString()}{' '}
                       <span className="text-xs font-bold">so&apos;m</span>
                     </p>
                     <button
@@ -439,7 +461,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                       className="inline-flex items-center space-x-1 text-[11px] font-extrabold text-white bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-lg transition cursor-pointer mt-1"
                     >
                       <CreditCard className="w-3 h-3" />
-                      <span>Pul yechish →</span>
+                      <span>Moliya / Pul yechish →</span>
                     </button>
                   </div>
                   <div className="w-11 h-11 bg-white/15 rounded-2xl flex items-center justify-center shrink-0">
@@ -453,15 +475,19 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                       Jami topilgan (Yetkazilgan buyurtmalardan)
                     </span>
                     <p className="text-2xl font-black">
-                      {Number(courierBalances.totalEarned).toLocaleString()}{' '}
+                      {Number(activeBalances.totalEarned).toLocaleString()}{' '}
                       <span className="text-xs font-bold text-slate-300">so&apos;m</span>
                     </p>
                     <p className="text-[11px] text-slate-400">
-                      Yetkazilgan ({courierBalances.deliveredCount} ta delivered / archived)
+                      Yetkazilgan ({activeBalances.deliveredCount} ta delivered / archived)
                     </p>
                   </div>
                   <div className="w-11 h-11 bg-emerald-400/15 text-emerald-400 rounded-2xl flex items-center justify-center border border-emerald-400/20 shrink-0">
-                    <Truck className="w-5 h-5" />
+                    {workspaceMode === 'operator' ? (
+                      <Headphones className="w-5 h-5" />
+                    ) : (
+                      <Truck className="w-5 h-5" />
+                    )}
                   </div>
                 </div>
 
@@ -471,7 +497,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                       Kutilayotgan to&apos;lovlar
                     </span>
                     <p className="text-2xl font-black text-amber-600">
-                      {Number(courierBalances.pendingPayouts).toLocaleString()}{' '}
+                      {Number(activeBalances.pendingPayouts).toLocaleString()}{' '}
                       <span className="text-xs font-bold">so&apos;m</span>
                     </p>
                     <p className="text-[11px] text-slate-500">Kutilmoqda (pending) so&apos;rovlar</p>
@@ -487,7 +513,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                       To&apos;lab berilgan
                     </span>
                     <p className="text-2xl font-black text-emerald-600">
-                      {Number(courierBalances.paidAmount).toLocaleString()}{' '}
+                      {Number(activeBalances.paidAmount).toLocaleString()}{' '}
                       <span className="text-xs font-bold">so&apos;m</span>
                     </p>
                     <p className="text-[11px] text-slate-500">Tasdiqlangan (paid) to&apos;lovlar</p>
@@ -626,6 +652,11 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                         {workspaceMode === 'courier' && (
                           <span className="block text-[10px] text-emerald-700 font-extrabold mt-0.5">
                             Kuryer ulushi: +{getOrderCourierReward(order).toLocaleString()} so&apos;m
+                          </span>
+                        )}
+                        {workspaceMode === 'operator' && (
+                          <span className="block text-[10px] text-emerald-700 font-extrabold mt-0.5">
+                            Operator ulushi: +{getOrderOperatorReward(order).toLocaleString()} so&apos;m
                           </span>
                         )}
                         {(order.stream_name || order.stream || order.affiliate_username) && (

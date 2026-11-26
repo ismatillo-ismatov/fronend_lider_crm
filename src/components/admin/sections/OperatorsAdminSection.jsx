@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Headphones, Search, CheckCircle, Clock, Phone, FileText } from 'lucide-react';
 import UsersApprovalAdminSection from './UsersApprovalAdminSection';
+import AdminPaymentRequestsSection from './AdminPaymentRequestsSection';
 import { getRegionLabel, usersService } from '../../../services/usersService';
+import { getOrderOperatorReward } from '../../../services/ordersService';
 
 export default function OperatorsAdminSection({ orders = [], onSelectOrder }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -57,6 +59,7 @@ export default function OperatorsAdminSection({ orders = [], onSelectOrder }) {
       deliveredOrders: 0,
       holdCallbackOrders: 0,
       canceledOrders: 0,
+      earnedReward: 0,
     };
   });
 
@@ -79,6 +82,7 @@ export default function OperatorsAdminSection({ orders = [], onSelectOrder }) {
         deliveredOrders: 0,
         holdCallbackOrders: 0,
         canceledOrders: 0,
+        earnedReward: 0,
       };
     }
 
@@ -90,6 +94,7 @@ export default function OperatorsAdminSection({ orders = [], onSelectOrder }) {
       entry.readyOrders += 1;
     } else if (st === 'delivered' || st === 'archived') {
       entry.deliveredOrders += 1;
+      entry.earnedReward += getOrderOperatorReward(o);
     } else if (st === 'hold' || st === 'calback' || st === 'callback' || st === 'later') {
       entry.holdCallbackOrders += 1;
     } else if (st === 'canceled' || st === 'returned') {
@@ -168,6 +173,7 @@ export default function OperatorsAdminSection({ orders = [], onSelectOrder }) {
                 <th className="px-5 py-4">Jami Qabul</th>
                 <th className="px-5 py-4">Tayyor / Yo&apos;lda</th>
                 <th className="px-5 py-4">Topshirilgan</th>
+                <th className="px-5 py-4">Topilgan Ulush</th>
                 <th className="px-5 py-4">Hold / Aloqa</th>
                 <th className="px-5 py-4">Bekor qilingan</th>
                 <th className="px-5 py-4 text-right">Amallar</th>
@@ -236,6 +242,9 @@ export default function OperatorsAdminSection({ orders = [], onSelectOrder }) {
                     <td className="px-5 py-4 font-extrabold text-emerald-600">
                       {op.deliveredOrders} ta
                     </td>
+                    <td className="px-5 py-4 font-black text-slate-900">
+                      {Number(op.earnedReward || 0).toLocaleString()} so&apos;m
+                    </td>
                     <td className="px-5 py-4 font-bold text-cyan-700">
                       {op.holdCallbackOrders} ta
                     </td>
@@ -280,6 +289,9 @@ export default function OperatorsAdminSection({ orders = [], onSelectOrder }) {
           </table>
         </div>
       </div>
+
+      {/* Operatorlarning Pul Yechish So'rovlari */}
+      <AdminPaymentRequestsSection defaultRole="operator" />
     </div>
   );
 }

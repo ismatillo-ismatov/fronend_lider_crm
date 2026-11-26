@@ -139,9 +139,13 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
     return (
       r.includes('courier') ||
       r.includes('kuryer') ||
-      r.includes('kuliy') ||
-      Number(req?.amount || 0) >= 5000
+      r.includes('kuliy')
     );
+  }).length;
+
+  const operatorPaymentsCount = paymentsList.filter((req) => {
+    const r = String(req?.user_role || req?.role || '').trim().toLowerCase();
+    return r.includes('operat') || r.includes('oprat');
   }).length;
 
   const stats = {
@@ -151,6 +155,7 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
     courierPackagesCount: courierPackagesTotal || orders.length,
     paymentsCount: paymentsList.length,
     courierPaymentsCount,
+    operatorPaymentsCount,
     newOrdersCount: countByStatus('new'),
     readyCount: countByStatus('ready'),
     deliveringCount: countByStatus('delivering'),

@@ -39,7 +39,7 @@ export const ADMIN_MENU_ITEMS = [
   { id: 'payment_admin', label: "Pul so'rovi (admin)", icon: Banknote, badgeKey: 'paymentsCount' },
   { id: 'payment_affiliate', label: "Pul so'rovi (targetolog)", icon: Megaphone },
   { id: 'payment_courier', label: "Pul so'rovi (kuryer)", icon: Bike, badgeKey: 'courierPaymentsCount' },
-  { id: 'payment_operator', label: "Pul so'rovi (operator)", icon: Wallet },
+  { id: 'payment_operator', label: "Pul so'rovi (operator)", icon: Wallet, badgeKey: 'operatorPaymentsCount' },
   { id: 'categories', label: 'Kategoriyalar', icon: Menu },
   { id: 'products', label: 'Mahsulotlar', icon: Boxes },
   { id: 'order_history', label: 'Buyurtmalar tarixi', icon: Activity },

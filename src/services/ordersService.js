@@ -180,6 +180,17 @@ function enrichOrderFromBackend(order, productsMap = {}) {
     }
   }
 
+  if (
+    order.operator_reward !== undefined &&
+    order.operator_reward !== null &&
+    order.operator_reward !== ''
+  ) {
+    const parsedOpReward = parseFloat(order.operator_reward);
+    if (!Number.isNaN(parsedOpReward)) {
+      merged.operator_reward = parsedOpReward;
+    }
+  }
+
   return merged;
 }
 
@@ -187,11 +198,151 @@ export function getOrderCourierReward(order) {
   const raw = order?.courier_reward;
   if (raw !== undefined && raw !== null && raw !== '') {
     const parsed = parseFloat(raw);
-    if (!Number.isNaN(parsed)) {
+    if (!Number.isNaN(parsed) && parsed > 0) {
       return parsed;
     }
   }
   return 30000;
+}
+
+export function getOrderOperatorReward(order) {
+  const raw = order?.operator_reward;
+  if (raw !== undefined && raw !== null && raw !== '') {
+    const parsed = parseFloat(raw);
+    if (!Number.isNaN(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return 4000;
+}
+
+export function computeOperatorBalances(orders = [], paymentRequests = [], user = null) {
+  const list = Array.isArray(orders) ? orders : [];
+  const reqs = Array.isArray(paymentRequests) ? paymentRequests : [];
+
+  const jwtClaims = user?.token ? decodeJwtPayload(user.token) : null;
+  const currentUserId = user?.id ?? jwtClaims?.user_id ?? null;
+  const currentUsername = String(user?.username || '').trim().toLowerCase();
+  const rawRole = String(user?.role || '').trim().toLowerCase();
+  const isOperatorRole = rawRole === 'operator' || rawRole === 'oprator';
+
+  const completedOrders = list.filter((o) => {
+    const st = normalizeStatusValue(o?.status);
+    return st === 'delivered' || st === 'archived';
+  });
+
+  const anyOrderHasOperatorField = list.some(
+    (o) =>
+      o &&
+      typeof o === 'object' &&
+      ('operator' in o || 'operator_id' in o || 'operator_username' in o)
+  );
+
+  const anyCompletedAssigned = completedOrders.some((o) => {
+    const rawOperator = o?.operator ?? o?.operator_id;
+    return (
+      (rawOperator !== undefined && rawOperator !== null && rawOperator !== '') ||
+      Boolean(o?.operator_username)
+    );
+  });
+
+  const operatorDeliveredOrders = completedOrders.filter((o) => {
+    if (!isOperatorRole) {
+      return true;
+    }
+    if (!anyOrderHasOperatorField || !anyCompletedAssigned) {
+      return true;
+    }
+
+    const rawOperator = o?.operator ?? o?.operator_id;
+    const orderOperatorId =
+      rawOperator && typeof rawOperator === 'object'
+        ? rawOperator.id ?? rawOperator.pk
+        : rawOperator;
+    const orderOperatorUsername = String(
+      o?.operator_username ||
+        (rawOperator && typeof rawOperator === 'object' ? rawOperator.username : '') ||
+        ''
+    )
+      .trim()
+      .toLowerCase();
+
+    if (
+      currentUserId !== null &&
+      currentUserId !== undefined &&
+      orderOperatorId !== undefined &&
+      orderOperatorId !== null &&
+      orderOperatorId !== ''
+    ) {
+      if (String(orderOperatorId) === String(currentUserId)) {
+        return true;
+      }
+      if (currentUsername && String(orderOperatorId).trim().toLowerCase() === currentUsername) {
+        return true;
+      }
+    }
+
+    if (currentUsername && orderOperatorUsername) {
+      return orderOperatorUsername === currentUsername;
+    }
+
+    return false;
+  });
+
+  const ownRequests = reqs.filter((r) => {
+    if (!isOperatorRole) return true;
+    const reqUserId =
+      r?.user && typeof r.user === 'object' ? r.user.id ?? r.user.pk : r?.user;
+    const reqUsername = String(
+      r?.username ||
+        r?.user_username ||
+        (r?.user && typeof r.user === 'object' ? r.user.username : '') ||
+        ''
+    )
+      .trim()
+      .toLowerCase();
+
+    if (
+      currentUserId !== null &&
+      currentUserId !== undefined &&
+      reqUserId !== undefined &&
+      reqUserId !== null &&
+      reqUserId !== ''
+    ) {
+      return String(reqUserId) === String(currentUserId);
+    }
+
+    if (currentUsername && reqUsername) {
+      return reqUsername === currentUsername;
+    }
+
+    return true;
+  });
+
+  const totalEarned = operatorDeliveredOrders.reduce(
+    (sum, o) => sum + getOrderOperatorReward(o),
+    0
+  );
+
+  const pendingPayouts = ownRequests
+    .filter((r) => String(r?.status || '').trim().toLowerCase() === 'pending')
+    .reduce((sum, r) => sum + (Number(r?.amount) || 0), 0);
+
+  const paidAmount = ownRequests
+    .filter((r) => String(r?.status || '').trim().toLowerCase() === 'paid')
+    .reduce((sum, r) => sum + (Number(r?.amount) || 0), 0);
+
+  const availableBalance = totalEarned - (pendingPayouts + paidAmount);
+
+  return {
+    totalEarned,
+    pendingPayouts,
+    paidAmount,
+    availableBalance,
+    deliveredCount: operatorDeliveredOrders.length,
+    operatorDeliveredOrders,
+    ownRequests,
+  };
 }
 
 export function computeCourierBalances(orders = [], paymentRequests = [], user = null) {
@@ -574,6 +725,13 @@ export const ordersService = {
       Number.isNaN(Number(backendPayload.courier))
     ) {
       delete backendPayload.courier;
+    }
+    if (
+      backendPayload.operator !== undefined &&
+      backendPayload.operator !== null &&
+      Number.isNaN(Number(backendPayload.operator))
+    ) {
+      delete backendPayload.operator;
     }
 
     try {
