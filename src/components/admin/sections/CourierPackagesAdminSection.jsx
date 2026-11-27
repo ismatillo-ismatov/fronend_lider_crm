@@ -19,6 +19,13 @@ import { usersService } from '../../../services/usersService';
 import { STATUS_CONFIG, STATUS_OPTIONS } from '../../../utils/orderStatusConfig';
 import OrderStatusModal from '../../crm/OrderStatusModal';
 import OrderHistoryModal from '../../crm/OrderHistoryModal';
+import OrderReceiptModal, { getOrderFullAddress } from '../../crm/OrderReceiptModal';
+import {
+  Printer,
+  QrCode,
+  MapPin,
+  MessageSquare,
+} from 'lucide-react';
 
 const normalizeStatus = (st) => {
   const s = String(st || '').trim().toLowerCase();
@@ -44,6 +51,7 @@ export default function CourierPackagesAdminSection({ orders: propOrders = [] })
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedOrderForStatus, setSelectedOrderForStatus] = useState(null);
   const [selectedOrderForHistory, setSelectedOrderForHistory] = useState(null);
+  const [selectedOrderForReceipt, setSelectedOrderForReceipt] = useState(null);
 
   const loadData = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -225,7 +233,9 @@ export default function CourierPackagesAdminSection({ orders: propOrders = [] })
       String(order.customer_name || '').toLowerCase().includes(q) ||
       String(order.customer_phone || '').toLowerCase().includes(q) ||
       String(order.product_name || '').toLowerCase().includes(q) ||
-      String(order.courier_username || '').toLowerCase().includes(q);
+      String(order.courier_username || '').toLowerCase().includes(q) ||
+      String(order.qr_code || '').toLowerCase().includes(q) ||
+      String(order.address || '').toLowerCase().includes(q);
 
     return matchesTab && matchesCourier && matchesSearch;
   });
@@ -427,6 +437,12 @@ export default function CourierPackagesAdminSection({ orders: propOrders = [] })
                         <span className="font-extrabold text-slate-900 text-sm">
                           #{orderId}
                         </span>
+                        {order.qr_code && (
+                          <span className="mt-1 inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-slate-900 text-emerald-400 font-mono text-[10px] font-bold">
+                            <QrCode className="w-2.5 h-2.5" />
+                            <span>{order.qr_code}</span>
+                          </span>
+                        )}
                         <span className="block text-[10px] text-slate-400 mt-0.5">
                           {order.created_at
                             ? new Date(order.created_at).toLocaleDateString()
@@ -435,20 +451,34 @@ export default function CourierPackagesAdminSection({ orders: propOrders = [] })
                       </td>
 
                       <td className="px-5 py-4">
-                        <div className="font-bold text-slate-900 flex items-center space-x-2">
-                          <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                            <User className="w-3.5 h-3.5" />
+                        <div className="space-y-1">
+                          <div className="font-bold text-slate-900 flex items-center space-x-2">
+                            <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                              <User className="w-3.5 h-3.5" />
+                            </div>
+                            <div>
+                              <p>{order.customer_name}</p>
+                              <a
+                                href={`tel:${order.customer_phone}`}
+                                className="inline-flex items-center space-x-1 text-emerald-600 hover:underline text-[11px] font-bold"
+                              >
+                                <Phone className="w-3 h-3" />
+                                <span>{order.customer_phone}</span>
+                              </a>
+                            </div>
                           </div>
-                          <div>
-                            <p>{order.customer_name}</p>
-                            <a
-                              href={`tel:${order.customer_phone}`}
-                              className="inline-flex items-center space-x-1 text-emerald-600 hover:underline text-[11px] font-bold"
-                            >
-                              <Phone className="w-3 h-3" />
-                              <span>{order.customer_phone}</span>
-                            </a>
-                          </div>
+                          {getOrderFullAddress(order) && (
+                            <p className="text-[11px] text-slate-600 font-medium flex items-start space-x-1">
+                              <MapPin className="w-3 h-3 text-emerald-600 shrink-0 mt-0.5" />
+                              <span>{getOrderFullAddress(order)}</span>
+                            </p>
+                          )}
+                          {order.comment && (
+                            <p className="text-[11px] text-amber-700 font-medium flex items-start space-x-1">
+                              <MessageSquare className="w-3 h-3 text-amber-500 shrink-0 mt-0.5" />
+                              <span>{order.comment}</span>
+                            </p>
+                          )}
                         </div>
                       </td>
 
@@ -567,6 +597,16 @@ export default function CourierPackagesAdminSection({ orders: propOrders = [] })
 
                           <button
                             type="button"
+                            onClick={() => setSelectedOrderForReceipt(order)}
+                            title="Chek / QR chop etish"
+                            className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-slate-900 text-white hover:bg-emerald-600 text-[11px] font-bold transition cursor-pointer"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Chek / QR</span>
+                          </button>
+
+                          <button
+                            type="button"
                             onClick={() => setSelectedOrderForStatus(order)}
                             title="Batafsil tahrirlash"
                             className="p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-emerald-600 hover:text-white transition cursor-pointer"
@@ -605,6 +645,14 @@ export default function CourierPackagesAdminSection({ orders: propOrders = [] })
         <OrderHistoryModal
           order={selectedOrderForHistory}
           onClose={() => setSelectedOrderForHistory(null)}
+        />
+      )}
+
+      {selectedOrderForReceipt && (
+        <OrderReceiptModal
+          order={selectedOrderForReceipt}
+          onClose={() => setSelectedOrderForReceipt(null)}
+          autoPrint={true}
         />
       )}
     </div>

@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ordersService } from '../../services/ordersService';
 import OrderStatusModal from './OrderStatusModal';
 import OrderHistoryModal from './OrderHistoryModal';
+import OrderReceiptModal, { getOrderFullAddress } from './OrderReceiptModal';
 import GlobalAuditHistory from './GlobalAuditHistory';
 import { STATUS_CONFIG, STATUS_OPTIONS } from '../../utils/orderStatusConfig';
 import {
@@ -21,6 +22,10 @@ import {
   Wallet,
   Banknote,
   Calendar,
+  Printer,
+  QrCode,
+  MapPin,
+  MessageSquare,
 } from 'lucide-react';
 
 export default function CrmDashboard({ initialTab = 'all' }) {
@@ -42,6 +47,7 @@ export default function CrmDashboard({ initialTab = 'all' }) {
 
   const [selectedOrderForStatus, setSelectedOrderForStatus] = useState(null);
   const [selectedOrderForHistory, setSelectedOrderForHistory] = useState(null);
+  const [selectedOrderForReceipt, setSelectedOrderForReceipt] = useState(null);
   const [dashboardData, setDashboardData] = useState(null);
 
   const fetchOrders = async (silent = false) => {
@@ -199,7 +205,9 @@ export default function CrmDashboard({ initialTab = 'all' }) {
       !searchQuery ||
       order.customer_name?.toLowerCase().includes(query) ||
       order.customer_phone?.toLowerCase().includes(query) ||
-      String(order.pk || order.id).includes(query);
+      String(order.pk || order.id).includes(query) ||
+      String(order.qr_code || '').toLowerCase().includes(query) ||
+      String(order.address || '').toLowerCase().includes(query);
 
     return matchesTab && matchesSearch;
   });
@@ -437,15 +445,35 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                   return (
                     <tr key={order.pk || order.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="px-5 py-4 font-extrabold text-slate-900">
-                        #{order.pk || order.id}
+                        <div>#{order.pk || order.id}</div>
+                        {order.qr_code && (
+                          <span className="mt-1 inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-slate-900 text-emerald-400 font-mono text-[10px] font-bold">
+                            <QrCode className="w-2.5 h-2.5" />
+                            <span>{order.qr_code}</span>
+                          </span>
+                        )}
                       </td>
 
                       <td className="px-5 py-4">
-                        <div className="font-bold text-slate-900 flex items-center space-x-2">
-                          <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
-                            <User className="w-3.5 h-3.5" />
+                        <div className="space-y-1">
+                          <div className="font-bold text-slate-900 flex items-center space-x-2">
+                            <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                              <User className="w-3.5 h-3.5" />
+                            </div>
+                            <span>{order.customer_name}</span>
                           </div>
-                          <span>{order.customer_name}</span>
+                          {getOrderFullAddress(order) && (
+                            <p className="text-[11px] text-slate-600 font-medium flex items-start space-x-1">
+                              <MapPin className="w-3 h-3 text-emerald-600 shrink-0 mt-0.5" />
+                              <span>{getOrderFullAddress(order)}</span>
+                            </p>
+                          )}
+                          {order.comment && (
+                            <p className="text-[11px] text-amber-700 font-medium flex items-start space-x-1">
+                              <MessageSquare className="w-3 h-3 text-amber-500 shrink-0 mt-0.5" />
+                              <span>{order.comment}</span>
+                            </p>
+                          )}
                         </div>
                       </td>
 
@@ -552,13 +580,24 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                       <td className="px-5 py-4 text-right">
                         <div className="inline-flex items-center space-x-1.5">
                           <button
+                            type="button"
+                            onClick={() => setSelectedOrderForReceipt(order)}
+                            title="Chek / QR chop etish"
+                            className="inline-flex items-center space-x-1 px-2.5 py-2 rounded-xl bg-slate-900 text-white hover:bg-emerald-600 text-[11px] font-bold transition cursor-pointer"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span className="hidden xl:inline">Chek / QR</span>
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setSelectedOrderForStatus(order)}
-                            title="Holatni o'zgartirish"
+                            title="Tahrirlash (Manzil, Izoh, Status)"
                             className="p-2 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white transition cursor-pointer"
                           >
                             <Edit className="w-4 h-4" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => setSelectedOrderForHistory(order)}
                             title="Holat tarixi"
                             className="p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-900 hover:text-white transition cursor-pointer"
@@ -588,6 +627,14 @@ export default function CrmDashboard({ initialTab = 'all' }) {
         <OrderHistoryModal
           order={selectedOrderForHistory}
           onClose={() => setSelectedOrderForHistory(null)}
+        />
+      )}
+
+      {selectedOrderForReceipt && (
+        <OrderReceiptModal
+          order={selectedOrderForReceipt}
+          onClose={() => setSelectedOrderForReceipt(null)}
+          autoPrint={true}
         />
       )}
     </div>

@@ -491,7 +491,9 @@ function filterOrdersList(list = [], params = {}) {
       const matchName = order.customer_name?.toLowerCase().includes(q);
       const matchPhone = order.customer_phone?.toLowerCase().includes(q);
       const matchId = String(order.pk || order.id || '').includes(q);
-      if (!matchName && !matchPhone && !matchId) {
+      const matchQr = String(order.qr_code || '').toLowerCase().includes(q);
+      const matchAddress = String(order.address || '').toLowerCase().includes(q);
+      if (!matchName && !matchPhone && !matchId && !matchQr && !matchAddress) {
         return false;
       }
     }

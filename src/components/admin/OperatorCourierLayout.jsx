@@ -12,6 +12,8 @@ import { paymentsService } from '../../services/paymentsService';
 import { decodeJwtPayload } from '../../utils/authStorage';
 import OrderStatusModal from '../crm/OrderStatusModal';
 import OrderHistoryModal from '../crm/OrderHistoryModal';
+import OrderReceiptModal, { getOrderFullAddress } from '../crm/OrderReceiptModal';
+import { QRCodeSVG } from 'qrcode.react';
 import { STATUS_CONFIG } from '../../utils/orderStatusConfig';
 import AdminLogin from './AdminLogin';
 import CourierPaymentSection from './sections/CourierPaymentSection';
@@ -35,6 +37,10 @@ import {
   BarChart3,
   CreditCard,
   Wallet,
+  Printer,
+  QrCode,
+  MapPin,
+  MessageSquare,
 } from 'lucide-react';
 
 export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoToDashboard }) {
@@ -73,6 +79,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
 
   const [selectedOrderForStatus, setSelectedOrderForStatus] = useState(null);
   const [selectedOrderForHistory, setSelectedOrderForHistory] = useState(null);
+  const [selectedOrderForReceipt, setSelectedOrderForReceipt] = useState(null);
 
   const fetchQueue = async (silent = false) => {
     if (!isAuthenticated) return;
@@ -303,16 +310,11 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
       const matchName = order.customer_name?.toLowerCase().includes(q);
       const matchPhone = order.customer_phone?.toLowerCase().includes(q);
       const matchId = String(order.pk || order.id || '').includes(q);
-      if (!matchName && !matchPhone && !matchId) return false;
+      const matchQr = String(order.qr_code || '').toLowerCase().includes(q);
+      const matchAddress = String(order.address || '').toLowerCase().includes(q);
+      if (!matchName && !matchPhone && !matchId && !matchQr && !matchAddress) return false;
     }
     return true;
-  }).filter((order) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.trim().toLowerCase();
-    const matchName = order.customer_name?.toLowerCase().includes(q);
-    const matchPhone = order.customer_phone?.toLowerCase().includes(q);
-    const matchId = String(order.pk || order.id || '').includes(q);
-    return matchName || matchPhone || matchId;
   });
 
   return (
@@ -676,6 +678,74 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                         <span className="font-black text-slate-900 text-sm">${Number(order.price).toLocaleString()}</span>
                       </div>
                     </div>
+
+                    {/* Manzil (Address) va Izoh (Comment) */}
+                    <div className="p-3 rounded-2xl bg-slate-50/80 border border-slate-200/70 space-y-1.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start space-x-1.5 text-slate-700">
+                          <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                          <div>
+                            <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                              Manzil:
+                            </span>
+                            <span className="font-semibold text-slate-800">
+                              {getOrderFullAddress(order) || 'Manzil kiritilmagan'}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedOrderForStatus(order)}
+                          className="text-[10px] font-bold text-emerald-600 hover:underline shrink-0 cursor-pointer"
+                        >
+                          Tahrirlash
+                        </button>
+                      </div>
+
+                      {order.comment && (
+                        <div className="flex items-start space-x-1.5 text-slate-600 pt-1 border-t border-slate-200/60">
+                          <MessageSquare className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                          <div>
+                            <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                              Izoh:
+                            </span>
+                            <span className="font-medium text-slate-700">{order.comment}</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Post Control QR Code & Print Receipt Box */}
+                    <div className="p-2.5 rounded-2xl bg-slate-950 text-white flex items-center justify-between gap-2.5">
+                      <div className="flex items-center space-x-2.5 min-w-0">
+                        <div className="p-1.5 bg-white rounded-xl shrink-0">
+                          <QRCodeSVG
+                            value={String(order.qr_code || `LIDER-${id}`)}
+                            size={44}
+                            level="M"
+                            includeMargin={false}
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="inline-flex items-center space-x-1 text-[9px] font-bold uppercase tracking-wider text-emerald-400">
+                            <QrCode className="w-3 h-3" />
+                            <span>Post Control QR</span>
+                          </span>
+                          <p className="font-mono text-xs font-black text-white truncate">
+                            {order.qr_code || `LIDER-${id}`}
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrderForReceipt(order)}
+                        className="inline-flex items-center space-x-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] rounded-xl transition cursor-pointer shrink-0"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Chek / QR chop etish</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Quick One-Click Status Actions for Operator or Courier */}
@@ -709,7 +779,7 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                         className="inline-flex items-center space-x-1 text-xs font-bold text-slate-600 hover:text-emerald-600 cursor-pointer"
                       >
                         <Edit className="w-3.5 h-3.5" />
-                        <span>Barcha statuslar</span>
+                        <span>Tahrirlash / Status</span>
                       </button>
                       <button
                         type="button"
@@ -742,6 +812,14 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
         <OrderHistoryModal
           order={selectedOrderForHistory}
           onClose={() => setSelectedOrderForHistory(null)}
+        />
+      )}
+
+      {selectedOrderForReceipt && (
+        <OrderReceiptModal
+          order={selectedOrderForReceipt}
+          onClose={() => setSelectedOrderForReceipt(null)}
+          autoPrint={true}
         />
       )}
     </div>
