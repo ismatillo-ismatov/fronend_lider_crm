@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { ordersService } from '../../services/ordersService';
+import {
+  getOrderAffiliateShare,
+  ordersService,
+  roundCurrency,
+} from '../../services/ordersService';
 import OrderStatusModal from './OrderStatusModal';
 import OrderHistoryModal from './OrderHistoryModal';
 import OrderReceiptModal, { getOrderFullAddress } from './OrderReceiptModal';
@@ -17,7 +21,6 @@ import {
   LogIn,
   Loader2,
   AlertCircle,
-  DollarSign,
   Package,
   Wallet,
   Banknote,
@@ -55,11 +58,22 @@ export default function CrmDashboard({ initialTab = 'all' }) {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const ordersData = await ordersService.getOrders({
-        from_date: fromDate,
-        to_date: toDate,
-      });
+      const [ordersData, dashStats] = await Promise.all([
+        ordersService.getOrders({
+          from_date: fromDate,
+          to_date: toDate,
+        }),
+        ordersService
+          .getDashboardStats({
+            from_date: fromDate,
+            to_date: toDate,
+          })
+          .catch(() => null),
+      ]);
       setOrders(Array.isArray(ordersData) ? ordersData : []);
+      if (dashStats) {
+        setDashboardData(dashStats);
+      }
     } catch (err) {
       console.error(err);
       const data = err.response?.data;
@@ -178,22 +192,46 @@ export default function CrmDashboard({ initialTab = 'all' }) {
     holdActiveStatuses.has(normalizeStatus(o.status))
   );
 
-  const deliveredSum = deliveredOrders.reduce(
-    (sum, o) => sum + (parseFloat(o.price) || 0),
-    0
+  const deliveredSum = roundCurrency(
+    deliveredOrders.reduce((sum, o) => sum + (parseFloat(o.price) || 0), 0)
   );
-  const holdBalance = holdActiveOrders.reduce(
-    (sum, o) => sum + (parseFloat(o.price) || 0),
-    0
+  const deliveredShareSum = roundCurrency(
+    deliveredOrders.reduce((sum, o) => sum + getOrderAffiliateShare(o), 0)
   );
-  const allOrdersSum = orders
-    .filter((o) => {
-      const st = normalizeStatus(o.status);
-      return st !== 'canceled' && st !== 'returned';
-    })
-    .reduce((sum, o) => sum + (parseFloat(o.price) || 0), 0);
+  const holdPriceSum = roundCurrency(
+    holdActiveOrders.reduce((sum, o) => sum + (parseFloat(o.price) || 0), 0)
+  );
+  const holdShareSum = roundCurrency(
+    holdActiveOrders.reduce((sum, o) => sum + getOrderAffiliateShare(o), 0)
+  );
+  const allOrdersSum = roundCurrency(
+    orders
+      .filter((o) => {
+        const st = normalizeStatus(o.status);
+        return st !== 'canceled' && st !== 'returned';
+      })
+      .reduce((sum, o) => sum + (parseFloat(o.price) || 0), 0)
+  );
 
-  const mainBalance = deliveredSum;
+  const rawUserRole = String(user?.role || '').trim().toLowerCase();
+  const isAffiliateContext =
+    rawUserRole === 'affiliate' ||
+    rawUserRole === 'affiliete' ||
+    rawUserRole === 'targetolog' ||
+    (typeof window !== 'undefined' &&
+      (window.location.pathname.toLowerCase().startsWith('/targetolog') ||
+        window.location.pathname.toLowerCase().startsWith('/affiliate')));
+
+  const mainBalance = isAffiliateContext
+    ? roundCurrency(
+        dashboardData?.finances?.main_balance ??
+          dashboardData?.finances?.main_balances ??
+          deliveredShareSum
+      )
+    : deliveredSum;
+  const holdBalance = isAffiliateContext
+    ? roundCurrency(dashboardData?.finances?.hold_balance ?? holdShareSum)
+    : holdPriceSum;
   const totalSum = deliveredSum;
 
   const filteredOrders = orders.filter((order) => {
@@ -285,7 +323,9 @@ export default function CrmDashboard({ initialTab = 'all' }) {
             <span className="text-[10px] font-bold text-emerald-100 uppercase tracking-widest">
               Asosiy Balans (Delivered + Archived)
             </span>
-            <p className="text-3xl font-black">${mainBalance.toLocaleString()}</p>
+            <p className="text-2xl sm:text-3xl font-black">
+              {mainBalance.toLocaleString()} <span className="text-sm font-bold">so&apos;m</span>
+            </p>
             <p className="text-[11px] text-emerald-100/80">
               {deliveredOrders.length} ta topshirilgan buyurtma
             </p>
@@ -300,7 +340,9 @@ export default function CrmDashboard({ initialTab = 'all' }) {
             <span className="text-[10px] font-bold text-amber-400 uppercase tracking-widest">
               Hold Balans (Jarayonda)
             </span>
-            <p className="text-3xl font-black">${holdBalance.toLocaleString()}</p>
+            <p className="text-2xl sm:text-3xl font-black">
+              {holdBalance.toLocaleString()} <span className="text-sm font-bold text-amber-300">so&apos;m</span>
+            </p>
             <p className="text-[11px] text-slate-400">
               {holdActiveOrders.length} ta aktiv jarayondagi buyurtma
             </p>
@@ -315,13 +357,15 @@ export default function CrmDashboard({ initialTab = 'all' }) {
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
               Jami Aylanma (Topshirilgan)
             </span>
-            <p className="text-3xl font-black text-slate-900">${totalSum.toLocaleString()}</p>
+            <p className="text-2xl sm:text-3xl font-black text-slate-900">
+              {totalSum.toLocaleString()} <span className="text-sm font-bold">so&apos;m</span>
+            </p>
             <p className="text-[11px] text-slate-500">
-              Umumiy ({totalCount} ta): ${allOrdersSum.toLocaleString()}
+              Umumiy ({totalCount} ta): {allOrdersSum.toLocaleString()} so&apos;m
             </p>
           </div>
           <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center border border-emerald-200">
-            <DollarSign className="w-6 h-6" />
+            <Banknote className="w-6 h-6" />
           </div>
         </div>
       </div>
@@ -437,9 +481,7 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                       order.affiliate
                   );
                   const targetologShare = isTargetologOrder
-                    ? parseFloat(order.edvirtiser_share) ||
-                      parseFloat(order.advertiser_share) ||
-                      Math.round((parseFloat(order.price) || 0) * 0.15)
+                    ? getOrderAffiliateShare(order)
                     : 0;
 
                   return (
@@ -491,11 +533,11 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-black text-slate-900 text-sm">
-                              ${Number(order.price).toLocaleString()}
+                              {Number(order.price || 0).toLocaleString()} so&apos;m
                             </span>
                             {isTargetologOrder && targetologShare > 0 && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-extrabold text-[10px]">
-                                Targetolog ulushi: ${Number(targetologShare).toLocaleString()}
+                                Targetolog ulushi: {Number(targetologShare).toLocaleString()} so&apos;m
                               </span>
                             )}
                           </div>
@@ -546,7 +588,7 @@ export default function CrmDashboard({ initialTab = 'all' }) {
                               </span>
                               {targetologShare > 0 && (
                                 <span className="px-1.5 py-0.5 rounded-md bg-purple-600 text-white text-[10px] font-extrabold">
-                                  Ulush: ${Number(targetologShare).toLocaleString()}
+                                  Ulush: {Number(targetologShare).toLocaleString()} so&apos;m
                                 </span>
                               )}
                             </div>

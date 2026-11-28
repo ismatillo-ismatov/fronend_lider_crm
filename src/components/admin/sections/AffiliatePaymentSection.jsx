@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { paymentsService } from '../../../services/paymentsService';
-import { ordersService } from '../../../services/ordersService';
+import {
+  computeAffiliateBalances,
+  ordersService,
+  roundCurrency,
+} from '../../../services/ordersService';
+import { usersService } from '../../../services/usersService';
 import { formatCardNumber } from '../../../utils/orderStatusConfig';
 import {
   CreditCard,
@@ -14,7 +19,7 @@ import {
   AlertCircle,
   Loader2,
   User,
-  DollarSign,
+  Banknote,
   Sparkles,
 } from 'lucide-react';
 
@@ -53,39 +58,101 @@ export default function AffiliatePaymentSection({ showForm = true }) {
   const [backendCardDetail, setBackendCardDetail] = useState('');
   const [formSuccess, setFormSuccess] = useState('');
 
-  const fetchAll = async () => {
-    setLoading(true);
+  const fetchAll = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const [dashData, reqData] = await Promise.all([
+      const [dashData, reqData, ordersData, usersData] = await Promise.all([
         ordersService.getDashboardStats().catch(() => null),
-        paymentsService.getPaymentRequests({ status: statusFilter }).catch(() => []),
+        paymentsService.getPaymentRequests().catch(() => []),
+        ordersService.getOrders().catch(() => []),
+        usersService.getUsers().catch(() => []),
       ]);
+      const allReqs = Array.isArray(reqData) ? reqData : reqData?.results || [];
+      const allOrders = Array.isArray(ordersData)
+        ? ordersData
+        : ordersData?.results || [];
+      const userList = Array.isArray(usersData) ? usersData : [];
+      const currentUserProfile = userList.length === 1 ? userList[0] : null;
+
+      const computedAff = computeAffiliateBalances(
+        allOrders,
+        allReqs,
+        null,
+        currentUserProfile
+      );
+
       if (dashData?.finances) {
-        setFinances(dashData.finances);
+        setFinances({
+          ...dashData.finances,
+          main_balance:
+            dashData.finances.main_balance ??
+            dashData.finances.main_balances ??
+            computedAff.availableBalance,
+          main_balances:
+            dashData.finances.main_balance ??
+            dashData.finances.main_balances ??
+            computedAff.availableBalance,
+          hold_balance: dashData.finances.hold_balance ?? computedAff.holdBalance,
+          paid_amount: dashData.finances.paid_amount || computedAff.paidAmount,
+          pending_payouts:
+            dashData.finances.pending_payouts || computedAff.pendingPayouts,
+        });
+      } else {
+        setFinances({
+          main_balance: computedAff.availableBalance,
+          main_balances: computedAff.availableBalance,
+          hold_balance: computedAff.holdBalance,
+          paid_amount: computedAff.paidAmount,
+          pending_payouts: computedAff.pendingPayouts,
+        });
       }
-      setRequests(Array.isArray(reqData) ? reqData : reqData?.results || []);
+      setRequests(computedAff.ownRequests);
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchAll();
-  }, [statusFilter]);
+    fetchAll(false);
+    const handleSync = () => fetchAll(true);
+    window.addEventListener('orders:updated', handleSync);
+    window.addEventListener('payments:updated', handleSync);
+    window.addEventListener('users:updated', handleSync);
+    window.addEventListener('focus', handleSync);
+    return () => {
+      window.removeEventListener('orders:updated', handleSync);
+      window.removeEventListener('payments:updated', handleSync);
+      window.removeEventListener('users:updated', handleSync);
+      window.removeEventListener('focus', handleSync);
+    };
+  }, []);
 
-  const computedPending = requests
-    .filter((r) => r.status === 'pending')
-    .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
-  const computedPaid = requests
-    .filter((r) => r.status === 'paid')
-    .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  const computedPending = roundCurrency(
+    requests
+      .filter((r) => r.status === 'pending')
+      .reduce((sum, r) => sum + (Number(r.amount) || 0), 0)
+  );
+  const computedPaid = roundCurrency(
+    requests
+      .filter((r) => r.status === 'paid')
+      .reduce((sum, r) => sum + (Number(r.amount) || 0), 0)
+  );
 
-  const availableBalance = Number(finances.main_balance ?? finances.main_balances ?? 0);
-  const holdBalance = Number(finances.hold_balance ?? 0);
-  const paidAmount = Number(finances.paid_amount || computedPaid || 0);
-  const pendingPayouts = Number(finances.pending_payouts || computedPending || 0);
+  const availableBalance = roundCurrency(
+    finances.main_balance ?? finances.main_balances ?? 0
+  );
+  const holdBalance = roundCurrency(finances.hold_balance ?? 0);
+  const paidAmount = roundCurrency(finances.paid_amount || computedPaid || 0);
+  const pendingPayouts = roundCurrency(
+    finances.pending_payouts || computedPending || 0
+  );
+
+  const displayedRequests = requests.filter((r) => {
+    if (!statusFilter || statusFilter === 'all') return true;
+    return String(r?.status || '').trim().toLowerCase() === statusFilter;
+  });
 
   const handleCardNumberChange = (e) => {
     const rawVal = e.target.value;
@@ -123,7 +190,9 @@ export default function AffiliatePaymentSection({ showForm = true }) {
     }
 
     if (availableBalance > 0 && numAmount > availableBalance) {
-      setFormError(`So'ralayotgan summa mavjud balansdan ($${availableBalance.toLocaleString()}) katta bo'lmasligi kerak!`);
+      setFormError(
+        `So'ralayotgan summa mavjud balansdan (${availableBalance.toLocaleString()} so'm) katta bo'lmasligi kerak!`
+      );
       return;
     }
 
@@ -138,11 +207,15 @@ export default function AffiliatePaymentSection({ showForm = true }) {
       setCardNumber('');
       setCardHolder('');
       setAmount('');
-      fetchAll();
+      fetchAll(true);
     } catch (err) {
       console.error(err);
       const data = err.response?.data;
-      if (typeof data === 'object' && data !== null) {
+      let resolvedErrorMsg = '';
+      if (typeof data === 'string' && data.trim()) {
+        resolvedErrorMsg = data.trim();
+        setFormError(resolvedErrorMsg);
+      } else if (typeof data === 'object' && data !== null) {
         const cardErr = Array.isArray(data.card_number)
           ? data.card_number[0]
           : data.card_number;
@@ -154,20 +227,46 @@ export default function AffiliatePaymentSection({ showForm = true }) {
         } else {
           const msg =
             data.detail ||
+            data.error ||
+            data.message ||
             data.non_field_errors?.[0] ||
             data.amount?.[0] ||
             JSON.stringify(data);
-          setFormError(msg);
+          resolvedErrorMsg = String(msg);
+          setFormError(resolvedErrorMsg);
         }
       } else if (err.response?.status === 400) {
         setFormError(CARD_ERROR_MSG);
       } else {
         setFormError("So'rov yuborishda xatolik yuz berdi.");
       }
+
+      if (resolvedErrorMsg) {
+        const matchBal = resolvedErrorMsg.match(
+          /mavjud\s+balans[:\s]+([0-9]+(?:[.,][0-9]+)?)/i
+        );
+        if (matchBal && matchBal[1]) {
+          const exactBackendBal = roundCurrency(
+            parseFloat(matchBal[1].replace(',', '.'))
+          );
+          if (!Number.isNaN(exactBackendBal) && exactBackendBal >= 0) {
+            setFinances((prev) => ({
+              ...prev,
+              main_balance: exactBackendBal,
+              main_balances: exactBackendBal,
+            }));
+          }
+        }
+      }
     } finally {
       setSubmitting(false);
     }
   };
+
+  const cardPreviewAmount =
+    amount !== '' && amount !== null && amount !== undefined
+      ? roundCurrency(parseFloat(amount) || 0)
+      : availableBalance;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -178,7 +277,9 @@ export default function AffiliatePaymentSection({ showForm = true }) {
             <span className="text-[10px] font-bold text-emerald-100 uppercase tracking-widest">
               Mavjud Asosiy Balans
             </span>
-            <p className="text-3xl font-black">${availableBalance.toLocaleString()}</p>
+            <p className="text-2xl sm:text-3xl font-black">
+              {availableBalance.toLocaleString()} <span className="text-sm font-bold">so&apos;m</span>
+            </p>
             <p className="text-[11px] text-emerald-100/80">Yechish uchun ochiq</p>
           </div>
           <div className="w-11 h-11 bg-white/15 rounded-2xl flex items-center justify-center">
@@ -191,7 +292,9 @@ export default function AffiliatePaymentSection({ showForm = true }) {
             <span className="text-[10px] font-bold text-amber-400 uppercase tracking-widest">
               Hold Balans
             </span>
-            <p className="text-3xl font-black">${holdBalance.toLocaleString()}</p>
+            <p className="text-2xl sm:text-3xl font-black">
+              {holdBalance.toLocaleString()} <span className="text-sm font-bold text-amber-300">so&apos;m</span>
+            </p>
             <p className="text-[11px] text-slate-400">Jarayondagi buyurtmalar</p>
           </div>
           <div className="w-11 h-11 bg-amber-400/15 text-amber-400 rounded-2xl flex items-center justify-center border border-amber-400/20">
@@ -202,10 +305,12 @@ export default function AffiliatePaymentSection({ showForm = true }) {
         <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs flex items-center justify-between">
           <div className="space-y-1">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-              Kutilayotgan To'lovlar
+              Kutilayotgan To&apos;lovlar
             </span>
-            <p className="text-3xl font-black text-amber-600">${pendingPayouts.toLocaleString()}</p>
-            <p className="text-[11px] text-slate-500">Pending so'rovlar</p>
+            <p className="text-2xl sm:text-3xl font-black text-amber-600">
+              {pendingPayouts.toLocaleString()} <span className="text-sm font-bold">so&apos;m</span>
+            </p>
+            <p className="text-[11px] text-slate-500">Pending so&apos;rovlar</p>
           </div>
           <div className="w-11 h-11 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center border border-amber-200">
             <Clock className="w-5 h-5" />
@@ -215,9 +320,11 @@ export default function AffiliatePaymentSection({ showForm = true }) {
         <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs flex items-center justify-between">
           <div className="space-y-1">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-              Jami To'lab Berilgan
+              Jami To&apos;lab Berilgan
             </span>
-            <p className="text-3xl font-black text-emerald-600">${paidAmount.toLocaleString()}</p>
+            <p className="text-2xl sm:text-3xl font-black text-emerald-600">
+              {paidAmount.toLocaleString()} <span className="text-sm font-bold">so&apos;m</span>
+            </p>
             <p className="text-[11px] text-slate-500">Tasdiqlangan payoutlar</p>
           </div>
           <div className="w-11 h-11 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center border border-emerald-200">
@@ -265,7 +372,7 @@ export default function AffiliatePaymentSection({ showForm = true }) {
                 <div className="text-right">
                   <span className="text-[9px] uppercase text-slate-400 block">Summa</span>
                   <span className="font-extrabold text-emerald-400">
-                    ${Number(amount || 0).toLocaleString()}
+                    {Number(cardPreviewAmount || 0).toLocaleString()} so&apos;m
                   </span>
                 </div>
               </div>
@@ -332,18 +439,18 @@ export default function AffiliatePaymentSection({ showForm = true }) {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-700">
-                    Yechish Summasi ($) *
+                    Yechish Summasi (so&apos;m) *
                   </label>
                   <button
                     type="button"
                     onClick={() => setAmount(String(availableBalance))}
                     className="text-[11px] font-bold text-emerald-600 hover:underline cursor-pointer"
                   >
-                    Maksimal: ${availableBalance.toLocaleString()}
+                    Maksimal: {availableBalance.toLocaleString()} so&apos;m
                   </button>
                 </div>
                 <div className="relative">
-                  <DollarSign className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+                  <Banknote className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
                   <input
                     type="number"
                     step="0.01"
@@ -413,7 +520,7 @@ export default function AffiliatePaymentSection({ showForm = true }) {
               </div>
 
               <button
-                onClick={fetchAll}
+                onClick={() => fetchAll(false)}
                 className="p-2 bg-slate-900 hover:bg-emerald-600 text-white rounded-xl transition cursor-pointer"
                 title="Yangilash"
               >
@@ -427,9 +534,9 @@ export default function AffiliatePaymentSection({ showForm = true }) {
               <Loader2 className="w-7 h-7 text-emerald-600 animate-spin" />
               <p className="text-xs font-semibold text-slate-500">Tarix yuklanmoqda...</p>
             </div>
-          ) : requests.length === 0 ? (
+          ) : displayedRequests.length === 0 ? (
             <div className="py-16 text-center text-slate-400 text-xs font-medium">
-              Hozircha to'lov so'rovlari mavjud emas.
+              Hozircha to&apos;lov so&apos;rovlari mavjud emas.
             </div>
           ) : (
             <div className="overflow-x-auto rounded-2xl border border-slate-200/80">
@@ -445,7 +552,7 @@ export default function AffiliatePaymentSection({ showForm = true }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {requests.map((req) => {
+                  {displayedRequests.map((req) => {
                     const st = STATUS_BADGE[req.status] || STATUS_BADGE.pending;
                     const Icon = st.icon;
                     const dateStr = req.created_at
@@ -465,8 +572,8 @@ export default function AffiliatePaymentSection({ showForm = true }) {
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 font-black text-slate-900 text-sm">
-                          ${Number(req.amount).toLocaleString()}
+                        <td className="px-4 py-3.5 font-black text-slate-900 text-sm whitespace-nowrap">
+                          {Number(req.amount || 0).toLocaleString()} so&apos;m
                         </td>
                         <td className="px-4 py-3.5">
                           <span

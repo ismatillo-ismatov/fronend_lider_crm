@@ -78,7 +78,7 @@ export function triggerThermalPrint(order) {
   const commentText = order.comment ? String(order.comment).trim() : '';
   const productName =
     order.product_name || (order.product ? `Tovar #${order.product}` : "Noma'lum tovar");
-  const formattedPrice = `$${Number(order.price || 0).toLocaleString()}`;
+  const formattedPrice = `${Number(order.price || 0).toLocaleString()} so'm`;
   const dateStr = order.created_at
     ? new Date(order.created_at).toLocaleString('uz-UZ')
     : '—';
@@ -429,17 +429,22 @@ export default function OrderReceiptModal({ order, onClose, autoPrint = true }) 
 
             <div className="border-y-2 border-slate-900 py-2 flex items-center justify-between text-sm font-black">
               <span>NARXI:</span>
-              <span>${Number(order.price || 0).toLocaleString()}</span>
+              <span>{Number(order.price || 0).toLocaleString()} so&apos;m</span>
             </div>
 
             {/* QR Code Block */}
             <div className="pt-1 flex flex-col items-center justify-center space-y-2 text-center">
-              <div className="p-2.5 bg-white border border-slate-300 rounded-xl inline-flex items-center justify-center">
+              <div
+                className="bg-white p-3 rounded-lg inline-block border border-slate-300"
+                style={{ backgroundColor: '#ffffff' }}
+              >
                 <QRCodeSVG
                   value={qrValueForSvg}
                   size={136}
                   level="M"
                   includeMargin={false}
+                  bgColor="#ffffff"
+                  fgColor="#000000"
                 />
               </div>
               <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-black tracking-wider">

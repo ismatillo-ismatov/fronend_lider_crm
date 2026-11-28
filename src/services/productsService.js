@@ -92,9 +92,16 @@ function updateMemoryProducts(list) {
         id: Number(pid),
         pk: Number(pid),
         price: parseFloat(p.price) || 0,
-        edvirtiser_share: parseFloat(p.edvirtiser_share) || 0,
+        edvirtiser_share:
+          parseFloat(
+            p.edvirtiser_share ??
+              p.affiliate_reward ??
+              p.advertiser_share ??
+              p.targetolog_share
+          ) || 0,
         name_uz: p.name_uz || p.name || '',
         image: p.image || null,
+        images: Array.isArray(p.images) ? p.images : [],
         category: p.category || null,
       };
     }
@@ -220,18 +227,78 @@ export const productsService = {
     return response.data;
   },
 
-  // Mahsulotlar ro'yxatini faqat backenddan olish (GET /api/products/products/)
+  // Mahsulotlar ro'yxatini faqat backenddan olish (GET /api/products/products/ yoki /api/products/)
   getProducts: async () => {
-    const response = await publicApi.get('/api/products/products/');
-    const list = extractArrayFromResponse(response.data) || [];
-    updateMemoryProducts(list);
-    return list;
+    try {
+      const response = await publicApi.get('/api/products/products/');
+      const list = extractArrayFromResponse(response.data);
+      if (Array.isArray(list)) {
+        updateMemoryProducts(list);
+        return list;
+      }
+    } catch (err) {
+      if (err.response?.status !== 404) {
+        throw err;
+      }
+    }
+    const fallbackRes = await publicApi.get('/api/products/');
+    const fallbackList = extractArrayFromResponse(fallbackRes.data) || [];
+    updateMemoryProducts(fallbackList);
+    return fallbackList;
   },
 
-  // Bitta mahsulotni ID orqali faqat backenddan olish (GET /api/products/products/{id}/)
+  // Bitta mahsulotni ID orqali faqat backenddan olish (GET /api/products/products/{id}/ yoki /api/products/{id}/)
   getProductById: async (id) => {
-    const response = await publicApi.get(`/api/products/products/${id}/`);
-    return response.data;
+    try {
+      const response = await publicApi.get(`/api/products/products/${id}/`);
+      return response.data;
+    } catch (err) {
+      if (err.response?.status === 404) {
+        const fallbackRes = await publicApi.get(`/api/products/${id}/`);
+        return fallbackRes.data;
+      }
+      throw err;
+    }
+  },
+
+  // Yangi mahsulot yaratish (POST /api/products/ yoki /api/products/products/ - multipart/form-data)
+  createProduct: async (formData) => {
+    const endpoints = ['/api/products/', '/api/products/products/'];
+    let lastError = null;
+
+    for (const endpoint of endpoints) {
+      try {
+        const response = await api.post(endpoint, formData, {
+          headers: {
+            'Content-Type': 'multipart/form-data',
+          },
+          timeout: 30000,
+        });
+        const created = response.data;
+        if (created && typeof created === 'object' && (created.id ?? created.pk)) {
+          const nextList = [
+            created,
+            ...memoryProductsList.filter(
+              (p) => String(p?.id ?? p?.pk) !== String(created.id ?? created.pk)
+            ),
+          ];
+          updateMemoryProducts(nextList);
+        }
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('products:updated'));
+        }
+        return created;
+      } catch (err) {
+        lastError = err;
+        const status = err.response?.status;
+        if (status === 404 || status === 405) {
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    throw lastError || new Error("Mahsulot qo'shish endpointi topilmadi");
   },
 
   // Reklama oqimlari ro'yxatini faqat backenddan olish (GET /api/products/stream/)

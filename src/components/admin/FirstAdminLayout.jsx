@@ -12,7 +12,10 @@ import OperatorsAdminSection from './sections/OperatorsAdminSection';
 import TargetologsAdminSection from './sections/TargetologsAdminSection';
 import ProductsAdminSection from './sections/ProductsAdminSection';
 import CategoriesAdminSection from './sections/CategoriesAdminSection';
-import AdminPaymentRequestsSection from './sections/AdminPaymentRequestsSection';
+import AdminPaymentRequestsSection, {
+  buildPaymentRoleLookup,
+  getRoleInfo,
+} from './sections/AdminPaymentRequestsSection';
 import UsersApprovalAdminSection from './sections/UsersApprovalAdminSection';
 import GlobalAuditHistory from '../crm/GlobalAuditHistory';
 import GenericAdminSection from './sections/GenericAdminSection';
@@ -134,26 +137,50 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
     );
   }).length;
 
-  const courierPaymentsCount = paymentsList.filter((req) => {
-    const r = String(req?.user_role || req?.role || '').trim().toLowerCase();
-    return (
-      r.includes('courier') ||
-      r.includes('kuryer') ||
-      r.includes('kuliy')
-    );
-  }).length;
+  const { usersMap, courierUserSet, operatorUserSet } = buildPaymentRoleLookup(
+    usersList,
+    orders
+  );
 
-  const operatorPaymentsCount = paymentsList.filter((req) => {
-    const r = String(req?.user_role || req?.role || '').trim().toLowerCase();
-    return r.includes('operat') || r.includes('oprat');
-  }).length;
+  const pendingPaymentsList = paymentsList.filter(
+    (req) => String(req?.status || '').trim().toLowerCase() === 'pending'
+  );
+
+  const affiliatePaymentsCount = pendingPaymentsList.filter(
+    (req) =>
+      getRoleInfo(req, usersMap, courierUserSet, operatorUserSet).normalized ===
+      'affiliate'
+  ).length;
+
+  const courierPaymentsCount = pendingPaymentsList.filter(
+    (req) =>
+      getRoleInfo(req, usersMap, courierUserSet, operatorUserSet).normalized ===
+      'courier'
+  ).length;
+
+  const operatorPaymentsCount = pendingPaymentsList.filter(
+    (req) =>
+      getRoleInfo(req, usersMap, courierUserSet, operatorUserSet).normalized ===
+      'operator'
+  ).length;
+
+  const handlePaymentStatusUpdated = (reqId, newStatus, adminComment) => {
+    setPaymentsList((prev) =>
+      prev.map((req) =>
+        String(req.id ?? req.pk) === String(reqId)
+          ? { ...req, status: newStatus, admin_comment: adminComment }
+          : req
+      )
+    );
+  };
 
   const stats = {
     usersCount: usersList.length,
     ordersCount: orders.length,
     returnedCount: countByStatus('returned'),
     courierPackagesCount: courierPackagesTotal || orders.length,
-    paymentsCount: paymentsList.length,
+    paymentsCount: pendingPaymentsList.length,
+    affiliatePaymentsCount,
     courierPaymentsCount,
     operatorPaymentsCount,
     newOrdersCount: countByStatus('new'),
@@ -229,19 +256,31 @@ export default function FirstAdminLayout({ onGoToStore, onSelectProduct, onGoToD
           )}
 
           {activeMenu === 'payment_admin' && (
-            <AdminPaymentRequestsSection defaultRole="" />
+            <AdminPaymentRequestsSection
+              defaultRole=""
+              onPaymentStatusUpdated={handlePaymentStatusUpdated}
+            />
           )}
 
           {activeMenu === 'payment_affiliate' && (
-            <AdminPaymentRequestsSection defaultRole="affiliate" />
+            <AdminPaymentRequestsSection
+              defaultRole="affiliate"
+              onPaymentStatusUpdated={handlePaymentStatusUpdated}
+            />
           )}
 
           {activeMenu === 'payment_courier' && (
-            <AdminPaymentRequestsSection defaultRole="courier" />
+            <AdminPaymentRequestsSection
+              defaultRole="courier"
+              onPaymentStatusUpdated={handlePaymentStatusUpdated}
+            />
           )}
 
           {activeMenu === 'payment_operator' && (
-            <AdminPaymentRequestsSection defaultRole="operator" />
+            <AdminPaymentRequestsSection
+              defaultRole="operator"
+              onPaymentStatusUpdated={handlePaymentStatusUpdated}
+            />
           )}
 
           {activeMenu === 'products' && (

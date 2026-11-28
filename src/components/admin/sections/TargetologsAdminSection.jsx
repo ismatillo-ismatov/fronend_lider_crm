@@ -200,8 +200,11 @@ export default function TargetologsAdminSection({
         targetologsMap[key].deliveredCount += 1;
         const bonus =
           parseFloat(o.edvirtiser_share) ||
-          Math.round((parseFloat(o.price) || 0) * 0.15);
-        targetologsMap[key].earnedBonus += bonus;
+          parseFloat(o.affiliate_reward) ||
+          0;
+        targetologsMap[key].earnedBonus =
+          Math.round((targetologsMap[key].earnedBonus + bonus + Number.EPSILON) * 100) /
+          100;
       }
     }
   });
@@ -285,7 +288,7 @@ export default function TargetologsAdminSection({
                 <th className="px-5 py-4">Ko&apos;rishlar</th>
                 <th className="px-5 py-4">Buyurtmalar</th>
                 <th className="px-5 py-4">Topshirilgan</th>
-                <th className="px-5 py-4">Bonus ($)</th>
+                <th className="px-5 py-4">Bonus (so&apos;m)</th>
                 <th className="px-5 py-4 text-right">Amallar</th>
               </tr>
             </thead>
@@ -357,8 +360,8 @@ export default function TargetologsAdminSection({
                     <td className="px-5 py-4 font-extrabold text-emerald-600">
                       {t.deliveredCount} ta
                     </td>
-                    <td className="px-5 py-4 font-black text-slate-900">
-                      ${t.earnedBonus.toLocaleString()}
+                    <td className="px-5 py-4 font-black text-slate-900 whitespace-nowrap">
+                      {Number(t.earnedBonus || 0).toLocaleString()} so&apos;m
                     </td>
                     <td className="px-5 py-4 text-right">
                       <div className="inline-flex items-center space-x-2">

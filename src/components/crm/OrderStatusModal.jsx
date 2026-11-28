@@ -99,8 +99,8 @@ export default function OrderStatusModal({ order, onClose, onUpdated }) {
                 )}
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                {order.customer_name} • {order.customer_phone} • $
-                {Number(order.price || 0).toLocaleString()}
+                {order.customer_name} • {order.customer_phone} •{' '}
+                {Number(order.price || 0).toLocaleString()} so&apos;m
               </p>
             </div>
             <button
@@ -126,12 +126,17 @@ export default function OrderStatusModal({ order, onClose, onUpdated }) {
             {/* 1. Post Control QR Code & Print Receipt Card */}
             <div className="p-4 bg-slate-950 text-white rounded-2xl border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center space-x-4">
-                <div className="p-2.5 bg-white rounded-2xl shrink-0 shadow-md">
+                <div
+                  className="bg-white p-3 rounded-lg inline-block shrink-0 shadow-md"
+                  style={{ backgroundColor: '#ffffff' }}
+                >
                   <QRCodeSVG
                     value={qrValueForSvg}
                     size={76}
                     level="M"
                     includeMargin={false}
+                    bgColor="#ffffff"
+                    fgColor="#000000"
                   />
                 </div>
                 <div className="space-y-1">
@@ -143,8 +148,8 @@ export default function OrderStatusModal({ order, onClose, onUpdated }) {
                     {rawQrCode || 'QR kod mavjud emas'}
                   </p>
                   <p className="text-[11px] text-slate-400">
-                    {order.product_name || `Tovar #${order.product || '—'}`} • $
-                    {Number(order.price || 0).toLocaleString()}
+                    {order.product_name || `Tovar #${order.product || '—'}`} •{' '}
+                    {Number(order.price || 0).toLocaleString()} so&apos;m
                   </p>
                 </div>
               </div>

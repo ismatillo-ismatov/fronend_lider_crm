@@ -565,11 +565,11 @@ export default function StreamsAdminSection({
                         {prod && (
                           <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px]">
                             <span className="font-bold text-slate-700">
-                              ${Number(prod.price).toLocaleString()}
+                              {Number(prod.price || 0).toLocaleString()} so&apos;m
                             </span>
                             {Number(prod.edvirtiser_share) > 0 && (
                               <span className="font-extrabold text-amber-600">
-                                • Ulush: ${Number(prod.edvirtiser_share).toLocaleString()}
+                                • Ulush: {Number(prod.edvirtiser_share || 0).toLocaleString()} so&apos;m
                               </span>
                             )}
                           </div>
@@ -814,8 +814,8 @@ export default function StreamsAdminSection({
                       <option value="">— Mahsulotni tanlang —</option>
                       {products.map((p) => (
                         <option key={p.id ?? p.pk} value={p.id ?? p.pk}>
-                          #{p.id ?? p.pk} • {p.name_uz} — Narxi: ${Number(p.price).toLocaleString()} (Ulush: $
-                          {Number(p.edvirtiser_share || 0).toLocaleString()})
+                          #{p.id ?? p.pk} • {p.name_uz} — Narxi: {Number(p.price || 0).toLocaleString()} so&apos;m (Ulush:{' '}
+                          {Number(p.edvirtiser_share || 0).toLocaleString()} so&apos;m)
                         </option>
                       ))}
                     </select>
@@ -828,7 +828,7 @@ export default function StreamsAdminSection({
                           {productMap[selectedProductId].name_uz}
                         </p>
                         <p className="text-[11px] text-slate-500">
-                          Sotuv narxi: ${Number(productMap[selectedProductId].price).toLocaleString()}
+                          Sotuv narxi: {Number(productMap[selectedProductId].price || 0).toLocaleString()} so&apos;m
                         </p>
                       </div>
                       <div className="text-right">
@@ -836,7 +836,7 @@ export default function StreamsAdminSection({
                           Targetolog ulushi
                         </span>
                         <span className="text-sm font-black text-emerald-700">
-                          ${Number(productMap[selectedProductId].edvirtiser_share || 0).toLocaleString()}
+                          {Number(productMap[selectedProductId].edvirtiser_share || 0).toLocaleString()} so&apos;m
                         </span>
                       </div>
                     </div>

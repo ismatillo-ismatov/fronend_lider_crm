@@ -665,17 +665,21 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                           <span className="block text-[10px] text-purple-700 font-bold mt-0.5">
                             Oqim: {order.stream_name || order.affiliate_username || `#${order.stream}`}
                             {' • '}
-                            Ulush: $
+                            Ulush:{' '}
                             {Number(
                               parseFloat(order.edvirtiser_share) ||
-                                Math.round((parseFloat(order.price) || 0) * 0.15)
-                            ).toLocaleString()}
+                                parseFloat(order.affiliate_reward) ||
+                                0
+                            ).toLocaleString()}{' '}
+                            so&apos;m
                           </span>
                         )}
                       </div>
                       <div className="text-right">
                         <span className="text-slate-400 block text-[10px] uppercase font-bold">Summa</span>
-                        <span className="font-black text-slate-900 text-sm">${Number(order.price).toLocaleString()}</span>
+                        <span className="font-black text-slate-900 text-sm">
+                          {Number(order.price || 0).toLocaleString()} so&apos;m
+                        </span>
                       </div>
                     </div>
 
@@ -718,12 +722,17 @@ export default function OperatorCourierLayout({ onGoToStore, onGoToAdmin, onGoTo
                     {/* Post Control QR Code & Print Receipt Box */}
                     <div className="p-2.5 rounded-2xl bg-slate-950 text-white flex items-center justify-between gap-2.5">
                       <div className="flex items-center space-x-2.5 min-w-0">
-                        <div className="p-1.5 bg-white rounded-xl shrink-0">
+                        <div
+                          className="bg-white p-2 rounded-lg inline-block shrink-0"
+                          style={{ backgroundColor: '#ffffff' }}
+                        >
                           <QRCodeSVG
                             value={String(order.qr_code || `LIDER-${id}`)}
                             size={44}
                             level="M"
                             includeMargin={false}
+                            bgColor="#ffffff"
+                            fgColor="#000000"
                           />
                         </div>
                         <div className="min-w-0">

@@ -112,7 +112,70 @@ function classifyRoleString(str) {
   return null;
 }
 
-function getRoleInfo(
+export function buildPaymentRoleLookup(usersList = [], ordersList = []) {
+  const uMap = {};
+  const cSet = new Set();
+  const opSet = new Set();
+
+  (Array.isArray(usersList) ? usersList : []).forEach((u) => {
+    if (u?.id !== undefined && u?.id !== null) {
+      uMap[`id:${String(u.id)}`] = u;
+    }
+    if (u?.username) {
+      uMap[`u:${String(u.username).trim().toLowerCase()}`] = u;
+    }
+    const classifiedUserRole = classifyRoleString(u?.raw_role || u?.role);
+    if (classifiedUserRole === 'courier') {
+      if (u?.id !== undefined && u?.id !== null) cSet.add(`id:${String(u.id)}`);
+      if (u?.username) cSet.add(`u:${String(u.username).trim().toLowerCase()}`);
+    } else if (classifiedUserRole === 'operator') {
+      if (u?.id !== undefined && u?.id !== null) opSet.add(`id:${String(u.id)}`);
+      if (u?.username) opSet.add(`u:${String(u.username).trim().toLowerCase()}`);
+    }
+  });
+
+  (Array.isArray(ordersList) ? ordersList : []).forEach((o) => {
+    const cId =
+      o?.courier && typeof o.courier === 'object'
+        ? o.courier.id ?? o.courier.pk
+        : o?.courier;
+    const cUname = String(
+      o?.courier_username ||
+        (o?.courier && typeof o.courier === 'object' ? o.courier.username : '') ||
+        ''
+    )
+      .trim()
+      .toLowerCase();
+    if (cId !== undefined && cId !== null && cId !== '') {
+      cSet.add(`id:${String(cId)}`);
+    }
+    if (cUname) {
+      cSet.add(`u:${cUname}`);
+    }
+
+    const opId =
+      o?.operator && typeof o.operator === 'object'
+        ? o.operator.id ?? o.operator.pk
+        : o?.operator;
+    const opUname = String(
+      o?.operator_username ||
+        (o?.operator && typeof o.operator === 'object' ? o.operator.username : '') ||
+        ''
+    )
+      .trim()
+      .toLowerCase();
+    if (opId !== undefined && opId !== null && opId !== '') {
+      opSet.add(`id:${String(opId)}`);
+    }
+    if (opUname) {
+      opSet.add(`u:${opUname}`);
+    }
+  });
+
+  return { usersMap: uMap, courierUserSet: cSet, operatorUserSet: opSet };
+}
+
+export function getRoleInfo(
   req,
   usersMap = {},
   courierUserSet = new Set(),
@@ -214,7 +277,10 @@ function extractBackendError(err, fallbackMsg) {
   return err?.message || fallbackMsg;
 }
 
-export default function AdminPaymentRequestsSection({ defaultRole = '' }) {
+export default function AdminPaymentRequestsSection({
+  defaultRole = '',
+  onPaymentStatusUpdated = null,
+}) {
   const [requests, setRequests] = useState([]);
   const [usersMap, setUsersMap] = useState({});
   const [courierUserSet, setCourierUserSet] = useState(new Set());
@@ -266,64 +332,11 @@ export default function AdminPaymentRequestsSection({ defaultRole = '' }) {
         status: statusFilter,
       });
 
-      const uMap = {};
-      const cSet = new Set();
-      const opSet = new Set();
-
-      (Array.isArray(usersList) ? usersList : []).forEach((u) => {
-        if (u?.id !== undefined && u?.id !== null) {
-          uMap[`id:${String(u.id)}`] = u;
-        }
-        if (u?.username) {
-          uMap[`u:${String(u.username).trim().toLowerCase()}`] = u;
-        }
-        const classifiedUserRole = classifyRoleString(u?.raw_role || u?.role);
-        if (classifiedUserRole === 'courier') {
-          if (u?.id !== undefined && u?.id !== null) cSet.add(`id:${String(u.id)}`);
-          if (u?.username) cSet.add(`u:${String(u.username).trim().toLowerCase()}`);
-        } else if (classifiedUserRole === 'operator') {
-          if (u?.id !== undefined && u?.id !== null) opSet.add(`id:${String(u.id)}`);
-          if (u?.username) opSet.add(`u:${String(u.username).trim().toLowerCase()}`);
-        }
-      });
-
-      (Array.isArray(ordersList) ? ordersList : []).forEach((o) => {
-        const cId =
-          o?.courier && typeof o.courier === 'object'
-            ? o.courier.id ?? o.courier.pk
-            : o?.courier;
-        const cUname = String(
-          o?.courier_username ||
-            (o?.courier && typeof o.courier === 'object' ? o.courier.username : '') ||
-            ''
-        )
-          .trim()
-          .toLowerCase();
-        if (cId !== undefined && cId !== null && cId !== '') {
-          cSet.add(`id:${String(cId)}`);
-        }
-        if (cUname) {
-          cSet.add(`u:${cUname}`);
-        }
-
-        const opId =
-          o?.operator && typeof o.operator === 'object'
-            ? o.operator.id ?? o.operator.pk
-            : o?.operator;
-        const opUname = String(
-          o?.operator_username ||
-            (o?.operator && typeof o.operator === 'object' ? o.operator.username : '') ||
-            ''
-        )
-          .trim()
-          .toLowerCase();
-        if (opId !== undefined && opId !== null && opId !== '') {
-          opSet.add(`id:${String(opId)}`);
-        }
-        if (opUname) {
-          opSet.add(`u:${opUname}`);
-        }
-      });
+      const {
+        usersMap: uMap,
+        courierUserSet: cSet,
+        operatorUserSet: opSet,
+      } = buildPaymentRoleLookup(usersList, ordersList);
 
       setUsersMap(uMap);
       setCourierUserSet(cSet);
@@ -368,10 +381,25 @@ export default function AdminPaymentRequestsSection({ defaultRole = '' }) {
     try {
       const admin_comment =
         commentMap[reqId] || (newStatus === 'paid' ? "To'lab berildi" : 'Rad etildi');
-      await paymentsService.updatePaymentRequest(reqId, {
+      const updated = await paymentsService.updatePaymentRequest(reqId, {
         status: newStatus,
         admin_comment,
       });
+      setRequests((prev) =>
+        prev.map((item) =>
+          String(item.id ?? item.pk) === String(reqId)
+            ? {
+                ...item,
+                ...(updated && typeof updated === 'object' ? updated : {}),
+                status: newStatus,
+                admin_comment,
+              }
+            : item
+        )
+      );
+      if (onPaymentStatusUpdated) {
+        onPaymentStatusUpdated(reqId, newStatus, admin_comment);
+      }
       fetchRequests(true);
     } catch (err) {
       console.error(err);
@@ -383,7 +411,12 @@ export default function AdminPaymentRequestsSection({ defaultRole = '' }) {
     }
   };
 
-  const displayedRequests = requests.filter((req) => {
+  const statusFilteredRequests = requests.filter((req) => {
+    if (!statusFilter || statusFilter === 'all') return true;
+    return String(req?.status || '').trim().toLowerCase() === statusFilter;
+  });
+
+  const displayedRequests = statusFilteredRequests.filter((req) => {
     if (!roleFilter) return true;
     const roleInfo = getRoleInfo(req, usersMap, courierUserSet, operatorUserSet);
     const targetNorm = classifyRoleString(roleFilter) || roleFilter;
@@ -391,8 +424,8 @@ export default function AdminPaymentRequestsSection({ defaultRole = '' }) {
   });
 
   const countByRole = (targetRole) => {
-    if (!targetRole) return requests.length;
-    return requests.filter(
+    if (!targetRole) return statusFilteredRequests.length;
+    return statusFilteredRequests.filter(
       (req) =>
         getRoleInfo(req, usersMap, courierUserSet, operatorUserSet).normalized ===
         targetRole
@@ -586,9 +619,7 @@ export default function AdminPaymentRequestsSection({ defaultRole = '' }) {
                         </div>
                       </td>
                       <td className="px-5 py-4 font-black text-slate-900 text-sm whitespace-nowrap">
-                        {isUzsReq
-                          ? `${Number(req.amount || 0).toLocaleString()} so'm`
-                          : `$${Number(req.amount || 0).toLocaleString()}`}
+                        {Number(req.amount || 0).toLocaleString()} so&apos;m
                       </td>
                       <td className="px-5 py-4">
                         <span

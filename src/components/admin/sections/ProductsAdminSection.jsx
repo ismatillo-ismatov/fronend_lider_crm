@@ -23,17 +23,143 @@ import {
   CheckCircle2,
   X,
   AlertCircle,
+  Plus,
+  Upload,
+  Image as ImageIcon,
+  Banknote,
+  FileText,
+  Layers,
 } from 'lucide-react';
 
 function getOrigin() {
   return getShareableOrigin();
 }
 
+function extractProductErrorMessage(err, fallbackMsg) {
+  const data = err?.response?.data;
+  if (typeof data === 'string' && data.trim()) {
+    return data.trim();
+  }
+  if (data && typeof data === 'object') {
+    if (data.detail) return String(data.detail);
+    if (data.error) return String(data.error);
+    if (data.message) return String(data.message);
+    if (Array.isArray(data.non_field_errors) && data.non_field_errors[0]) {
+      return String(data.non_field_errors[0]);
+    }
+    const fieldMessages = [];
+    Object.entries(data).forEach(([key, val]) => {
+      const msg = Array.isArray(val) ? val[0] : val;
+      if (msg) {
+        fieldMessages.push(`${key}: ${typeof msg === 'object' ? JSON.stringify(msg) : String(msg)}`);
+      }
+    });
+    if (fieldMessages.length > 0) {
+      return fieldMessages.join(' | ');
+    }
+  }
+  return err?.message || fallbackMsg;
+}
+
+function cleanDecimalField(rawValue) {
+  const str = String(rawValue ?? '')
+    .replace(/\s+/g, '')
+    .replace(/,/g, '.')
+    .trim();
+  if (!str) return '0';
+  const num = Number(str);
+  if (Number.isNaN(num) || !Number.isFinite(num)) return null;
+  const rounded = Math.round((num + Number.EPSILON) * 100) / 100;
+  return Number.isInteger(rounded)
+    ? String(Math.round(rounded))
+    : Number(rounded).toFixed(2);
+}
+
+async function normalizeCategoriesWithNumericId(rawCatList = [], prodList = []) {
+  const list = Array.isArray(rawCatList) ? rawCatList : [];
+  if (list.length === 0) return [];
+
+  const prodCatIdByName = {};
+  (Array.isArray(prodList) ? prodList : []).forEach((p) => {
+    const cObj = p?.category && typeof p.category === 'object' ? p.category : null;
+    const cName = String(cObj?.name_uz || p?.category_name || '')
+      .trim()
+      .toLowerCase();
+    const cId = Number(
+      cObj?.id ??
+        cObj?.pk ??
+        p?.category_id ??
+        (typeof p?.category === 'number' || /^\d+$/.test(String(p?.category || ''))
+          ? p.category
+          : NaN)
+    );
+    if (cName && !Number.isNaN(cId) && cId > 0) {
+      prodCatIdByName[cName] = Math.trunc(cId);
+    }
+  });
+
+  const needsProbing = list.some((c) => {
+    const directId = Number(c?.id ?? c?.pk);
+    const nameKey = String(c?.name_uz || '').trim().toLowerCase();
+    return (Number.isNaN(directId) || directId <= 0) && !prodCatIdByName[nameKey];
+  });
+
+  const probedIdByName = {};
+  if (needsProbing) {
+    const maxProbe = Math.max(list.length + 5, 10);
+    const probeIds = Array.from({ length: maxProbe }, (_, i) => i + 1);
+    const probeResults = await Promise.allSettled(
+      probeIds.map((candidateId) =>
+        productsService
+          .getCategoryById(candidateId)
+          .then((data) => ({ candidateId, data }))
+      )
+    );
+    probeResults.forEach((res) => {
+      if (res.status === 'fulfilled' && res.value?.data) {
+        const nameKey = String(res.value.data?.name_uz || '')
+          .trim()
+          .toLowerCase();
+        if (nameKey && !probedIdByName[nameKey]) {
+          probedIdByName[nameKey] = res.value.candidateId;
+        }
+      }
+    });
+  }
+
+  return list.map((c, idx) => {
+    const directId = Number(c?.id ?? c?.pk);
+    const nameKey = String(c?.name_uz || '').trim().toLowerCase();
+    const resolvedId =
+      !Number.isNaN(directId) && directId > 0
+        ? Math.trunc(directId)
+        : prodCatIdByName[nameKey] || probedIdByName[nameKey] || idx + 1;
+
+    return {
+      ...c,
+      id: resolvedId,
+    };
+  });
+}
+
 export default function ProductsAdminSection({ onSelectProduct, onGoToStreams }) {
   const [products, setProducts] = useState(() => getCachedProductsList());
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'table'
+
+  // Add Product Modal states
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [newNameUz, setNewNameUz] = useState('');
+  const [newCategoryId, setNewCategoryId] = useState('');
+  const [newPrice, setNewPrice] = useState('');
+  const [newShare, setNewShare] = useState('');
+  const [newDescription, setNewDescription] = useState('');
+  const [newMainImage, setNewMainImage] = useState(null);
+  const [newExtraImages, setNewExtraImages] = useState([]);
+  const [creatingProduct, setCreatingProduct] = useState(false);
+  const [createProductError, setCreateProductError] = useState('');
 
   // Quick Stream creation states per product
   const [creatingProductId, setCreatingProductId] = useState(null);
@@ -46,12 +172,17 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
     setLoading(true);
     setStreamError('');
     try {
-      const [data, streamsData] = await Promise.all([
+      const [data, streamsData, catsData] = await Promise.all([
         productsService.getProducts(),
         productsService.getStreams().catch(() => []),
+        productsService.getCategories().catch(() => []),
       ]);
       const prodList = Array.isArray(data) ? data : data?.results || [];
       setProducts(prodList);
+
+      const rawCatList = Array.isArray(catsData) ? catsData : catsData?.results || [];
+      const normalizedCats = await normalizeCategoriesWithNumericId(rawCatList, prodList);
+      setCategories(normalizedCats);
 
       const streamList = Array.isArray(streamsData)
         ? streamsData
@@ -164,10 +295,128 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
     }
   };
 
+  const resetAddProductForm = () => {
+    setNewNameUz('');
+    setNewCategoryId('');
+    setNewPrice('');
+    setNewShare('');
+    setNewDescription('');
+    setNewMainImage(null);
+    setNewExtraImages([]);
+    setCreateProductError('');
+  };
+
+  const handleOpenAddModal = () => {
+    resetAddProductForm();
+    if (categories.length > 0) {
+      const firstId = Number(categories[0]?.id ?? categories[0]?.pk ?? 1);
+      if (!Number.isNaN(firstId) && firstId > 0) {
+        setNewCategoryId(String(Math.trunc(firstId)));
+      }
+    }
+    setIsAddModalOpen(true);
+  };
+
+  const handleExtraImagesChange = (e) => {
+    const files = Array.from(e.target.files || []);
+    setNewExtraImages(files);
+  };
+
+  const handleCreateProductSubmit = async (e) => {
+    e.preventDefault();
+    setCreateProductError('');
+
+    if (!newNameUz.trim()) {
+      setCreateProductError('Mahsulot nomini kiriting!');
+      return;
+    }
+
+    const rawCatVal = String(newCategoryId ?? '').trim();
+    let parsedCategoryId = Number(rawCatVal);
+    if (!rawCatVal || Number.isNaN(parsedCategoryId) || parsedCategoryId <= 0) {
+      const matchedCat = categories.find(
+        (c) => String(c?.name_uz || '').trim().toLowerCase() === rawCatVal.toLowerCase()
+      );
+      if (matchedCat && Number(matchedCat.id) > 0) {
+        parsedCategoryId = Number(matchedCat.id);
+      }
+    }
+    if (!parsedCategoryId || Number.isNaN(parsedCategoryId) || parsedCategoryId <= 0) {
+      setCreateProductError('Iltimos, kategoriyani tanlang!');
+      return;
+    }
+    const finalCategoryId = Math.trunc(parsedCategoryId);
+
+    const cleanedPrice = cleanDecimalField(newPrice);
+    if (!cleanedPrice || Number(cleanedPrice) <= 0) {
+      setCreateProductError("Mahsulot narxini to'g'ri kiriting!");
+      return;
+    }
+
+    const cleanedShare = cleanDecimalField(newShare || '0');
+    if (cleanedShare === null || Number(cleanedShare) < 0) {
+      setCreateProductError("Targetolog ulushini to'g'ri kiriting!");
+      return;
+    }
+
+    setCreatingProduct(true);
+    try {
+      const formData = new FormData();
+      formData.append('name_uz', newNameUz.trim());
+      formData.append('name', newNameUz.trim());
+      formData.append('category_id', String(finalCategoryId));
+      formData.append('category', String(finalCategoryId));
+      formData.append('price', cleanedPrice);
+      formData.append('edvirtiser_share', cleanedShare);
+      formData.append('description', newDescription.trim());
+      formData.append('is_active', 'true');
+
+      if (newMainImage) {
+        formData.append('image', newMainImage);
+      }
+
+      if (Array.isArray(newExtraImages) && newExtraImages.length > 0) {
+        newExtraImages.forEach((file) => {
+          formData.append('uploaded_images', file);
+        });
+      }
+
+      const created = await productsService.createProduct(formData);
+      if (created && typeof created === 'object' && (created.id ?? created.pk)) {
+        setProducts((prev) => [
+          created,
+          ...prev.filter((p) => String(p.id ?? p.pk) !== String(created.id ?? created.pk)),
+        ]);
+      }
+      setIsAddModalOpen(false);
+      resetAddProductForm();
+      await fetchProducts();
+    } catch (err) {
+      console.error('Create product error:', err);
+      setCreateProductError(
+        extractProductErrorMessage(err, "Mahsulot qo'shishda xatolik yuz berdi.")
+      );
+    } finally {
+      setCreatingProduct(false);
+    }
+  };
+
+  const getCategoryDisplayName = (prod) => {
+    if (prod?.category && typeof prod.category === 'object' && prod.category.name_uz) {
+      return prod.category.name_uz;
+    }
+    if (prod?.category_name) return prod.category_name;
+    if (prod?.category) {
+      const matched = categories.find((c) => String(c.id) === String(prod.category));
+      if (matched?.name_uz) return matched.name_uz;
+    }
+    return 'Offer';
+  };
+
   const filtered = products.filter(
     (p) =>
       p.name_uz?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.category?.name_uz?.toLowerCase().includes(searchQuery.toLowerCase())
+      getCategoryDisplayName(p).toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   return (
@@ -226,6 +475,15 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
               <List className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={handleOpenAddModal}
+            className="inline-flex items-center space-x-2 px-4 py-2.5 bg-emerald-600 hover:bg-slate-900 text-white font-extrabold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>+ Mahsulot qo&apos;shish</span>
+          </button>
 
           <button
             type="button"
@@ -367,8 +625,13 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
 
                     <div className="absolute top-3 left-3 flex items-center space-x-1.5">
                       <span className="px-2.5 py-1 rounded-full bg-slate-900/85 text-white font-bold text-[10px]">
-                        {prod.category?.name_uz || 'Offer'}
+                        {getCategoryDisplayName(prod)}
                       </span>
+                      {Array.isArray(prod.images) && prod.images.length > 0 && (
+                        <span className="px-2 py-1 rounded-full bg-emerald-600/90 text-white font-bold text-[10px]">
+                          +{prod.images.length} rasm
+                        </span>
+                      )}
                     </div>
 
                     <div className="absolute top-3 right-3">
@@ -409,7 +672,7 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
                           Sotuv narxi
                         </span>
                         <span className="text-base font-black text-slate-900">
-                          ${Number(prod.price).toLocaleString()}
+                          {Number(prod.price || 0).toLocaleString()} so&apos;m
                         </span>
                       </div>
                       <div className="border-l border-slate-200 pl-2.5">
@@ -418,7 +681,7 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
                           <span>Targetolog ulushi</span>
                         </span>
                         <span className="text-base font-black text-emerald-600">
-                          ${Number(prod.edvirtiser_share || 0).toLocaleString()}
+                          {Number(prod.edvirtiser_share || 0).toLocaleString()} so&apos;m
                         </span>
                       </div>
                     </div>
@@ -561,14 +824,14 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
                       </td>
                       <td className="px-5 py-4">
                         <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold text-[11px]">
-                          {prod.category?.name_uz || 'Umumiy'}
+                          {getCategoryDisplayName(prod)}
                         </span>
                       </td>
-                      <td className="px-5 py-4 font-black text-slate-900 text-sm">
-                        ${Number(prod.price).toLocaleString()}
+                      <td className="px-5 py-4 font-black text-slate-900 text-sm whitespace-nowrap">
+                        {Number(prod.price || 0).toLocaleString()} so&apos;m
                       </td>
-                      <td className="px-5 py-4 font-extrabold text-emerald-600 text-sm">
-                        ${Number(prod.edvirtiser_share || 0).toLocaleString()}
+                      <td className="px-5 py-4 font-extrabold text-emerald-600 text-sm whitespace-nowrap">
+                        {Number(prod.edvirtiser_share || 0).toLocaleString()} so&apos;m
                       </td>
                       <td className="px-5 py-4">
                         {prod.is_active ? (
@@ -616,6 +879,219 @@ export default function ProductsAdminSection({ onSelectProduct, onGoToStreams })
                 })}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* + Mahsulot qo'shish Modal */}
+      {isAddModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-white w-full max-w-xl rounded-3xl border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+            {/* Modal Header */}
+            <div className="px-6 py-4 bg-slate-950 text-white flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center">
+                  <Plus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-white">
+                    Yangi Mahsulot Qo&apos;shish
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Asosiy rasm va qo&apos;shimcha galereya rasmlari bilan
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Form Body */}
+            <form
+              onSubmit={handleCreateProductSubmit}
+              className="p-6 space-y-4 overflow-y-auto flex-1"
+            >
+              {createProductError && (
+                <div
+                  role="alert"
+                  className="p-3.5 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs font-bold flex items-center space-x-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{createProductError}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700">
+                    Mahsulot nomi *
+                  </label>
+                  <div className="relative">
+                    <Package className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+                    <input
+                      type="text"
+                      required
+                      value={newNameUz}
+                      onChange={(e) => setNewNameUz(e.target.value)}
+                      placeholder="Masalan: Smart Watch Ultra"
+                      className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-hidden focus:border-emerald-500 focus:bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700">
+                    Kategoriya *
+                  </label>
+                  <div className="relative">
+                    <Layers className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+                    <select
+                      required
+                      value={newCategoryId}
+                      onChange={(e) => setNewCategoryId(e.target.value)}
+                      className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-hidden focus:border-emerald-500 focus:bg-white cursor-pointer"
+                    >
+                      <option value="">Kategoriyani tanlang</option>
+                      {categories.map((cat, idx) => {
+                        const catPk = Number(cat.id ?? cat.pk ?? idx + 1);
+                        return (
+                          <option key={catPk} value={catPk}>
+                            {cat.name_uz}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700">
+                    Sotuv narxi (so&apos;m) *
+                  </label>
+                  <div className="relative">
+                    <Banknote className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      required
+                      value={newPrice}
+                      onChange={(e) => setNewPrice(e.target.value)}
+                      placeholder="100"
+                      className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-extrabold text-slate-900 focus:outline-hidden focus:border-emerald-500 focus:bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700">
+                    Targetolog ulushi (so&apos;m)
+                  </label>
+                  <div className="relative">
+                    <Sparkles className="w-4 h-4 absolute left-3.5 top-3 text-amber-500" />
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={newShare}
+                      onChange={(e) => setNewShare(e.target.value)}
+                      placeholder="15"
+                      className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-extrabold text-slate-900 focus:outline-hidden focus:border-emerald-500 focus:bg-white"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  Mahsulot tavsifi
+                </label>
+                <div className="relative">
+                  <FileText className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+                  <textarea
+                    rows={3}
+                    value={newDescription}
+                    onChange={(e) => setNewDescription(e.target.value)}
+                    placeholder="Mahsulot xususiyatlari va batafsil tavsifi..."
+                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-hidden focus:border-emerald-500 focus:bg-white"
+                  />
+                </div>
+              </div>
+
+              {/* Main Image (image) */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700 flex items-center space-x-1.5">
+                  <ImageIcon className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Asosiy rasm (`image`)</span>
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setNewMainImage(e.target.files?.[0] || null)}
+                  className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 bg-slate-50 border border-slate-200 rounded-xl p-1.5 cursor-pointer"
+                />
+                {newMainImage && (
+                  <p className="text-[11px] text-emerald-700 font-semibold">
+                    Tanlandi: {newMainImage.name}
+                  </p>
+                )}
+              </div>
+
+              {/* Additional Images (uploaded_images) */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700 flex items-center space-x-1.5">
+                  <Upload className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Qo&apos;shimcha rasmlar (`uploaded_images` — bir nechta)</span>
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleExtraImagesChange}
+                  className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-900 file:text-white hover:file:bg-emerald-600 bg-slate-50 border border-slate-200 rounded-xl p-1.5 cursor-pointer"
+                />
+                {newExtraImages.length > 0 && (
+                  <p className="text-[11px] text-emerald-700 font-semibold">
+                    {newExtraImages.length} ta qo&apos;shimcha rasm tanlandi:{' '}
+                    {newExtraImages.map((f) => f.name).join(', ')}
+                  </p>
+                )}
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end space-x-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsAddModalOpen(false)}
+                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                >
+                  Bekor qilish
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingProduct}
+                  className="inline-flex items-center space-x-2 px-5 py-2.5 bg-emerald-600 hover:bg-slate-900 disabled:bg-emerald-400 text-white font-extrabold text-xs rounded-xl shadow-lg shadow-emerald-600/20 transition cursor-pointer"
+                >
+                  {creatingProduct ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Saqlanmoqda...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-4 h-4" />
+                      <span>Saqlash</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

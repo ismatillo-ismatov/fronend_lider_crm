@@ -6,6 +6,14 @@ import {
   getStreamMetadataById,
   productsService,
 } from './productsService.js';
+import { paymentsService } from './paymentsService.js';
+import { usersService } from './usersService.js';
+
+export function roundCurrency(val) {
+  const num = Number(val);
+  if (Number.isNaN(num) || !Number.isFinite(num)) return 0;
+  return Math.round((num + Number.EPSILON) * 100) / 100;
+}
 
 const LEGACY_ORDER_STORAGE_KEYS = [
   'lider_crm_orders_cache',
@@ -82,7 +90,13 @@ async function getMemoryProductsMap() {
     if (pid) {
       map[String(pid)] = {
         price: parseFloat(p.price) || 0,
-        edvirtiser_share: parseFloat(p.edvirtiser_share) || 0,
+        edvirtiser_share:
+          parseFloat(
+            p.edvirtiser_share ??
+              p.affiliate_reward ??
+              p.advertiser_share ??
+              p.targetolog_share
+          ) || 0,
         name_uz: p.name_uz || p.name || '',
       };
     }
@@ -107,6 +121,9 @@ function enrichOrderFromBackend(order, productsMap = {}) {
   if (sMeta) {
     if (!merged.stream_name && sMeta.name) {
       merged.stream_name = sMeta.name;
+    }
+    if (!merged.product_name && sMeta.product_name) {
+      merged.product_name = sMeta.product_name;
     }
     if (
       !merged.affiliate_username &&
@@ -138,6 +155,13 @@ function enrichOrderFromBackend(order, productsMap = {}) {
   }
 
   let prodInfo = prodId ? productsMap[String(prodId)] || null : null;
+  if (!prodInfo && typeof rawProd === 'string' && rawProd.trim()) {
+    const lowerRaw = rawProd.trim().toLowerCase();
+    prodInfo =
+      Object.values(productsMap).find(
+        (p) => String(p?.name_uz || '').trim().toLowerCase() === lowerRaw
+      ) || null;
+  }
   if (!prodInfo && merged.product_name) {
     const lowerName = String(merged.product_name).trim().toLowerCase();
     prodInfo =
@@ -145,9 +169,16 @@ function enrichOrderFromBackend(order, productsMap = {}) {
         (p) => String(p?.name_uz || '').trim().toLowerCase() === lowerName
       ) || null;
   }
+  const rawOrderPrice = parseFloat(order.price) || 0;
+  if (!prodInfo && rawOrderPrice > 0) {
+    prodInfo =
+      Object.values(productsMap).find(
+        (p) => p?.price > 0 && Math.abs(p.price - rawOrderPrice) < 0.01
+      ) || null;
+  }
 
   const numericPrice =
-    parseFloat(order.price) ||
+    rawOrderPrice ||
     (rawProd && typeof rawProd === 'object' ? parseFloat(rawProd.price) : 0) ||
     parseFloat(prodInfo?.price) ||
     0;
@@ -159,14 +190,24 @@ function enrichOrderFromBackend(order, productsMap = {}) {
 
   const shareVal =
     parseFloat(order.edvirtiser_share) ||
+    parseFloat(order.affiliate_reward) ||
     parseFloat(order.advertiser_share) ||
     parseFloat(order.targetolog_share) ||
-    (rawProd && typeof rawProd === 'object' ? parseFloat(rawProd.edvirtiser_share) : 0) ||
+    parseFloat(order.affiliate_share) ||
+    (rawProd && typeof rawProd === 'object'
+      ? parseFloat(
+          rawProd.edvirtiser_share ??
+            rawProd.affiliate_reward ??
+            rawProd.advertiser_share ??
+            rawProd.targetolog_share
+        )
+      : 0) ||
     parseFloat(prodInfo?.edvirtiser_share) ||
     0;
 
   if (shareVal > 0) {
-    merged.edvirtiser_share = shareVal;
+    merged.edvirtiser_share = roundCurrency(shareVal);
+    merged.affiliate_reward = roundCurrency(shareVal);
   }
 
   if (
@@ -214,6 +255,208 @@ export function getOrderOperatorReward(order) {
     }
   }
   return 4000;
+}
+
+export function getOrderAffiliateShare(order) {
+  if (!order || typeof order !== 'object') return 0;
+  const candidates = [
+    order.edvirtiser_share,
+    order.affiliate_reward,
+    order.advertiser_share,
+    order.targetolog_share,
+    order.affiliate_share,
+    order.product && typeof order.product === 'object'
+      ? order.product.edvirtiser_share ??
+        order.product.affiliate_reward ??
+        order.product.advertiser_share ??
+        order.product.targetolog_share
+      : undefined,
+  ];
+  for (const raw of candidates) {
+    if (raw !== undefined && raw !== null && raw !== '') {
+      const parsed = parseFloat(raw);
+      if (!Number.isNaN(parsed) && parsed > 0) {
+        return roundCurrency(parsed);
+      }
+    }
+  }
+  return 0;
+}
+
+export function computeAffiliateBalances(
+  orders = [],
+  paymentRequests = [],
+  user = null,
+  userProfile = null
+) {
+  const list = Array.isArray(orders) ? orders : [];
+  const reqs = Array.isArray(paymentRequests) ? paymentRequests : [];
+
+  const activeToken = user?.token || getAuthItem('access_token');
+  const jwtClaims = activeToken ? decodeJwtPayload(activeToken) : null;
+  const currentUserId =
+    user?.id ?? userProfile?.id ?? userProfile?.pk ?? jwtClaims?.user_id ?? null;
+  const currentUsername = String(
+    user?.username || userProfile?.username || getAuthItem('username') || ''
+  )
+    .trim()
+    .toLowerCase();
+  const rawRole = String(
+    user?.role || userProfile?.role || getAuthItem('user_role') || ''
+  )
+    .trim()
+    .toLowerCase();
+  const isAffiliateRole =
+    rawRole === 'affiliate' || rawRole === 'affiliete' || rawRole === 'targetolog';
+
+  const holdStatuses = new Set([
+    'new',
+    'accepted',
+    'ready',
+    'delivering',
+    'later',
+    'hold',
+    'calback',
+  ]);
+
+  const anyOrderMatchesCurrentAffiliate =
+    isAffiliateRole &&
+    currentUsername &&
+    list.some(
+      (o) =>
+        String(o?.affiliate_username || '').trim().toLowerCase() === currentUsername
+    );
+
+  const affiliateOrders = anyOrderMatchesCurrentAffiliate
+    ? list.filter((o) => {
+        const affUname = String(o?.affiliate_username || '').trim().toLowerCase();
+        return !affUname || affUname === currentUsername;
+      })
+    : list;
+
+  const completedOrders = affiliateOrders.filter((o) => {
+    const st = normalizeStatusValue(o?.status);
+    return st === 'delivered' || st === 'archived';
+  });
+
+  const holdOrders = affiliateOrders.filter((o) =>
+    holdStatuses.has(normalizeStatusValue(o?.status))
+  );
+
+  const ownRequests = reqs.filter((r) => {
+    if (!isAffiliateRole && !currentUserId && !currentUsername) return true;
+    const reqUserId =
+      r?.user && typeof r.user === 'object' ? r.user.id ?? r.user.pk : r?.user;
+    const reqUsername = String(
+      r?.username ||
+        r?.user_username ||
+        (r?.user && typeof r.user === 'object' ? r.user.username : '') ||
+        ''
+    )
+      .trim()
+      .toLowerCase();
+
+    if (
+      currentUserId !== null &&
+      currentUserId !== undefined &&
+      reqUserId !== undefined &&
+      reqUserId !== null &&
+      reqUserId !== ''
+    ) {
+      if (String(reqUserId) === String(currentUserId)) return true;
+      if (currentUsername && String(reqUserId).trim().toLowerCase() === currentUsername) {
+        return true;
+      }
+      return false;
+    }
+
+    if (currentUsername && reqUsername) {
+      return reqUsername === currentUsername;
+    }
+
+    return true;
+  });
+
+  const totalEarned = roundCurrency(
+    completedOrders.reduce((sum, o) => sum + getOrderAffiliateShare(o), 0)
+  );
+  const holdBalance = roundCurrency(
+    holdOrders.reduce((sum, o) => sum + getOrderAffiliateShare(o), 0)
+  );
+  const deliveredPriceSum = roundCurrency(
+    completedOrders.reduce((sum, o) => sum + (parseFloat(o?.price) || 0), 0)
+  );
+  const holdPriceSum = roundCurrency(
+    holdOrders.reduce((sum, o) => sum + (parseFloat(o?.price) || 0), 0)
+  );
+
+  const pendingPayouts = roundCurrency(
+    ownRequests
+      .filter((r) => String(r?.status || '').trim().toLowerCase() === 'pending')
+      .reduce((sum, r) => sum + (Number(r?.amount) || 0), 0)
+  );
+
+  const paidAmount = roundCurrency(
+    ownRequests
+      .filter((r) => String(r?.status || '').trim().toLowerCase() === 'paid')
+      .reduce((sum, r) => sum + (Number(r?.amount) || 0), 0)
+  );
+
+  const deductedPayouts = roundCurrency(pendingPayouts + paidAmount);
+  const netShareBalance = Math.max(0, roundCurrency(totalEarned - deductedPayouts));
+
+  let availableBalance = netShareBalance;
+
+  const rawProfileBalance =
+    userProfile?.balance ??
+    userProfile?.main_balance ??
+    userProfile?.main_balances ??
+    userProfile?.available_balance ??
+    user?.balance ??
+    user?.main_balance;
+
+  if (
+    rawProfileBalance !== undefined &&
+    rawProfileBalance !== null &&
+    rawProfileBalance !== ''
+  ) {
+    const parsedProfileBal = roundCurrency(parseFloat(rawProfileBalance));
+    if (!Number.isNaN(parsedProfileBal) && parsedProfileBal >= 0) {
+      const isMistakenPriceSum =
+        deliveredPriceSum > 0 &&
+        totalEarned > 0 &&
+        Math.abs(deliveredPriceSum - totalEarned) >= 0.01 &&
+        Math.abs(parsedProfileBal - deliveredPriceSum) < 0.01;
+
+      if (!isMistakenPriceSum) {
+        if (
+          deductedPayouts > 0 &&
+          totalEarned > 0 &&
+          Math.abs(parsedProfileBal - totalEarned) < 0.01
+        ) {
+          availableBalance = netShareBalance;
+        } else if (
+          parsedProfileBal > 0 ||
+          totalEarned === 0 ||
+          deductedPayouts >= totalEarned
+        ) {
+          availableBalance = parsedProfileBal;
+        }
+      }
+    }
+  }
+
+  return {
+    totalEarned,
+    holdBalance,
+    pendingPayouts,
+    paidAmount,
+    availableBalance,
+    deliveredPriceSum,
+    holdPriceSum,
+    deliveredCount: completedOrders.length,
+    ownRequests,
+  };
 }
 
 export function computeOperatorBalances(orders = [], paymentRequests = [], user = null) {
@@ -509,22 +752,14 @@ function filterOrdersList(list = [], params = {}) {
   });
 }
 
-function computeStatsAndFinancesFromOrders(orders = []) {
+function computeStatsAndFinancesFromOrders(
+  orders = [],
+  paymentRequests = [],
+  userProfile = null
+) {
   const countBy = (st) =>
     orders.filter((o) => normalizeStatusValue(o.status) === normalizeStatusValue(st)).length;
 
-  const holdStatuses = new Set([
-    'new',
-    'accepted',
-    'ready',
-    'delivering',
-    'later',
-    'hold',
-    'calback',
-  ]);
-
-  let deliveredPriceSum = 0;
-  let holdPriceSum = 0;
   let totalPriceSum = 0;
 
   orders.forEach((o) => {
@@ -533,12 +768,14 @@ function computeStatsAndFinancesFromOrders(orders = []) {
     if (st !== 'canceled' && st !== 'returned') {
       totalPriceSum += p;
     }
-    if (st === 'delivered' || st === 'archived') {
-      deliveredPriceSum += p;
-    } else if (holdStatuses.has(st)) {
-      holdPriceSum += p;
-    }
   });
+
+  const affiliateFin = computeAffiliateBalances(
+    orders,
+    paymentRequests,
+    null,
+    userProfile
+  );
 
   const calbackCount = countBy('calback');
 
@@ -560,15 +797,52 @@ function computeStatsAndFinancesFromOrders(orders = []) {
       canceled_orders: countBy('canceled'),
     },
     finances: {
-      main_balance: deliveredPriceSum,
-      main_balances: deliveredPriceSum,
-      hold_balance: holdPriceSum,
-      total_turnover: deliveredPriceSum,
-      all_orders_sum: totalPriceSum,
-      paid_amount: 0,
-      pending_payouts: 0,
+      main_balance: affiliateFin.availableBalance,
+      main_balances: affiliateFin.availableBalance,
+      total_earned_share: affiliateFin.totalEarned,
+      hold_balance: affiliateFin.holdBalance,
+      total_turnover: affiliateFin.deliveredPriceSum,
+      hold_price_sum: affiliateFin.holdPriceSum,
+      all_orders_sum: roundCurrency(totalPriceSum),
+      paid_amount: affiliateFin.paidAmount,
+      pending_payouts: affiliateFin.pendingPayouts,
     },
   };
+}
+
+async function fetchCurrentUserProfileRecord() {
+  const currentUsername = String(getAuthItem('username') || '').trim().toLowerCase();
+  const activeToken = getAuthItem('access_token');
+  const jwtClaims = activeToken ? decodeJwtPayload(activeToken) : null;
+  const currentUserId = jwtClaims?.user_id ?? null;
+
+  try {
+    const usersList = await usersService.getUsers();
+    const list = Array.isArray(usersList) ? usersList : [];
+    if (list.length === 1) {
+      return list[0];
+    }
+    const matched = list.find((u) => {
+      if (
+        currentUserId !== null &&
+        currentUserId !== undefined &&
+        String(u?.id ?? u?.pk) === String(currentUserId)
+      ) {
+        return true;
+      }
+      if (
+        currentUsername &&
+        String(u?.username || '').trim().toLowerCase() === currentUsername
+      ) {
+        return true;
+      }
+      return false;
+    });
+    if (matched) return matched;
+  } catch {
+    // ignore
+  }
+  return null;
 }
 
 async function fetchBackendOrdersRaw() {
@@ -656,8 +930,17 @@ export const ordersService = {
       }
     });
 
-    const orders = await ordersService.getOrders(cleanParams).catch(() => []);
-    const computed = computeStatsAndFinancesFromOrders(orders);
+    const [orders, paymentRequests, userProfile] = await Promise.all([
+      ordersService.getOrders(cleanParams).catch(() => []),
+      paymentsService.getPaymentRequests().catch(() => []),
+      fetchCurrentUserProfileRecord().catch(() => null),
+    ]);
+
+    const computed = computeStatsAndFinancesFromOrders(
+      orders,
+      paymentRequests,
+      userProfile
+    );
 
     try {
       const response = await api.get('/api/orders/dashboard/', { params: cleanParams });
@@ -675,24 +958,129 @@ export const ordersService = {
         }
       });
 
+      const resolvedPaid = roundCurrency(
+        Number(bFin.paid_amount ?? 0) || computed.finances.paid_amount
+      );
+      const resolvedPending = roundCurrency(
+        Number(bFin.pending_payouts ?? 0) || computed.finances.pending_payouts
+      );
+      const totalDeducted = roundCurrency(resolvedPaid + resolvedPending);
+      const netShareBalance = Math.max(
+        0,
+        roundCurrency(computed.finances.total_earned_share - totalDeducted)
+      );
+
+      const rawBackendMain =
+        bFin.main_balance ??
+        bFin.main_balances ??
+        bFin.available_balance ??
+        bFin.balance;
+      const hasBackendMain =
+        rawBackendMain !== undefined &&
+        rawBackendMain !== null &&
+        rawBackendMain !== '' &&
+        !Number.isNaN(Number(rawBackendMain));
+      const backendMainVal = hasBackendMain
+        ? roundCurrency(Number(rawBackendMain))
+        : null;
+
+      let resolvedMainBalance = computed.finances.main_balance;
+
+      if (backendMainVal !== null && backendMainVal >= 0) {
+        const isMistakenPriceSum =
+          computed.finances.total_turnover > 0 &&
+          computed.finances.total_earned_share > 0 &&
+          Math.abs(
+            computed.finances.total_turnover - computed.finances.total_earned_share
+          ) >= 0.01 &&
+          Math.abs(backendMainVal - computed.finances.total_turnover) < 0.01;
+
+        if (!isMistakenPriceSum) {
+          if (
+            totalDeducted > 0 &&
+            computed.finances.total_earned_share > 0 &&
+            Math.abs(backendMainVal - computed.finances.total_earned_share) < 0.01
+          ) {
+            resolvedMainBalance = netShareBalance;
+          } else if (
+            backendMainVal > 0 ||
+            computed.finances.total_earned_share === 0 ||
+            totalDeducted >= computed.finances.total_earned_share
+          ) {
+            resolvedMainBalance = backendMainVal;
+          }
+        } else {
+          resolvedMainBalance = netShareBalance;
+        }
+      } else {
+        resolvedMainBalance = netShareBalance;
+      }
+
+      const rawUserProfileBal =
+        userProfile?.balance ??
+        userProfile?.main_balance ??
+        userProfile?.main_balances ??
+        userProfile?.available_balance;
+      if (
+        rawUserProfileBal !== undefined &&
+        rawUserProfileBal !== null &&
+        rawUserProfileBal !== ''
+      ) {
+        const parsedUserBal = roundCurrency(parseFloat(rawUserProfileBal));
+        const isUserBalMistakenPrice =
+          computed.finances.total_turnover > 0 &&
+          computed.finances.total_earned_share > 0 &&
+          Math.abs(
+            computed.finances.total_turnover - computed.finances.total_earned_share
+          ) >= 0.01 &&
+          Math.abs(parsedUserBal - computed.finances.total_turnover) < 0.01;
+
+        if (!Number.isNaN(parsedUserBal) && parsedUserBal > 0 && !isUserBalMistakenPrice) {
+          if (
+            totalDeducted > 0 &&
+            computed.finances.total_earned_share > 0 &&
+            Math.abs(parsedUserBal - computed.finances.total_earned_share) < 0.01
+          ) {
+            resolvedMainBalance = netShareBalance;
+          } else {
+            resolvedMainBalance = parsedUserBal;
+          }
+        }
+      }
+
+      const rawBackendHold = bFin.hold_balance ?? bFin.hold_balances;
+      const hasBackendHold =
+        rawBackendHold !== undefined &&
+        rawBackendHold !== null &&
+        rawBackendHold !== '' &&
+        !Number.isNaN(Number(rawBackendHold));
+      const backendHoldVal = hasBackendHold
+        ? roundCurrency(Number(rawBackendHold))
+        : null;
+
+      let resolvedHoldBalance = computed.finances.hold_balance;
+      if (backendHoldVal !== null && backendHoldVal > 0) {
+        const isMistakenHoldPrice =
+          computed.finances.hold_price_sum > 0 &&
+          computed.finances.hold_balance > 0 &&
+          Math.abs(
+            computed.finances.hold_price_sum - computed.finances.hold_balance
+          ) >= 0.01 &&
+          Math.abs(backendHoldVal - computed.finances.hold_price_sum) < 0.01;
+        if (!isMistakenHoldPrice) {
+          resolvedHoldBalance = backendHoldVal;
+        }
+      }
+
       return {
         statistics: mergedStats,
         finances: {
           ...computed.finances,
-          main_balance: Math.max(
-            Number(bFin.main_balance ?? bFin.main_balances ?? 0) || 0,
-            computed.finances.main_balance
-          ),
-          main_balances: Math.max(
-            Number(bFin.main_balance ?? bFin.main_balances ?? 0) || 0,
-            computed.finances.main_balance
-          ),
-          hold_balance: Math.max(
-            Number(bFin.hold_balance ?? 0) || 0,
-            computed.finances.hold_balance
-          ),
-          paid_amount: Number(bFin.paid_amount ?? 0) || 0,
-          pending_payouts: Number(bFin.pending_payouts ?? 0) || 0,
+          main_balance: resolvedMainBalance,
+          main_balances: resolvedMainBalance,
+          hold_balance: resolvedHoldBalance,
+          paid_amount: resolvedPaid,
+          pending_payouts: resolvedPending,
         },
       };
     } catch {

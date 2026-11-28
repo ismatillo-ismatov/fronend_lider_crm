@@ -43,14 +43,14 @@ export default function AdminTopNavbar({
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 <span className="text-slate-600 font-medium">Asosiy:</span>
                 <span className="font-extrabold text-emerald-700">
-                  ${Number(finances.main_balance ?? finances.main_balances ?? 0).toLocaleString()}
+                  {Number(finances.main_balance ?? finances.main_balances ?? 0).toLocaleString()} so&apos;m
                 </span>
               </div>
               <div className="flex items-center space-x-1.5 px-3 py-1.5 bg-amber-50 border border-amber-200/80 rounded-xl text-xs">
                 <span className="w-2 h-2 rounded-full bg-amber-500" />
                 <span className="text-slate-600 font-medium">Hold:</span>
                 <span className="font-extrabold text-amber-700">
-                  ${Number(finances.hold_balance ?? 0).toLocaleString()}
+                  {Number(finances.hold_balance ?? 0).toLocaleString()} so&apos;m
                 </span>
               </div>
             </div>

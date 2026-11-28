@@ -53,6 +53,17 @@ export default function LiderShopDashboard({ onSelectStatus, onGoToStreams, onGo
 
   useEffect(() => {
     fetchStats();
+    const handleSync = () => fetchStats();
+    window.addEventListener('orders:updated', handleSync);
+    window.addEventListener('payments:updated', handleSync);
+    window.addEventListener('users:updated', handleSync);
+    window.addEventListener('focus', handleSync);
+    return () => {
+      window.removeEventListener('orders:updated', handleSync);
+      window.removeEventListener('payments:updated', handleSync);
+      window.removeEventListener('users:updated', handleSync);
+      window.removeEventListener('focus', handleSync);
+    };
   }, []);
 
   const stats = dashboardData?.statistics || {};
@@ -260,7 +271,7 @@ export default function LiderShopDashboard({ onSelectStatus, onGoToStreams, onGo
               <p className="text-3xl sm:text-4xl font-black tracking-tight">
                 {Number(mainBalanceVal).toLocaleString()}
               </p>
-              <span className="px-2 py-0.5 rounded-lg bg-white/15 text-xs font-bold">$</span>
+              <span className="px-2 py-0.5 rounded-lg bg-white/15 text-xs font-bold">so&apos;m</span>
             </div>
             <p className="text-[10px] text-emerald-100/80">Yechishga tayyor sof balans</p>
           </div>
@@ -279,7 +290,7 @@ export default function LiderShopDashboard({ onSelectStatus, onGoToStreams, onGo
                 {Number(holdBalanceVal).toLocaleString()}
               </p>
               <span className="px-2 py-0.5 rounded-lg bg-amber-400/15 text-amber-300 text-xs font-bold border border-amber-400/30">
-                $
+                so&apos;m
               </span>
             </div>
             <p className="text-[10px] text-slate-400">Jarayondagi 7 ta status</p>
@@ -292,17 +303,17 @@ export default function LiderShopDashboard({ onSelectStatus, onGoToStreams, onGo
         <div className="relative overflow-hidden bg-white p-6 rounded-3xl border border-slate-200/90 shadow-2xs flex items-center justify-between">
           <div className="space-y-2 z-10">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest block">
-              Kutilayotgan to'lovlar
+              Kutilayotgan to&apos;lovlar
             </span>
             <div className="flex items-baseline space-x-1.5">
               <p className="text-3xl sm:text-4xl font-black tracking-tight text-amber-600">
                 {Number(pendingPayoutsVal).toLocaleString()}
               </p>
               <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200">
-                $
+                so&apos;m
               </span>
             </div>
-            <p className="text-[10px] text-slate-400">Pending payout so'rovlari</p>
+            <p className="text-[10px] text-slate-400">Pending payout so&apos;rovlari</p>
           </div>
           <div className="text-amber-500/20 pointer-events-none">
             <Clock className="w-16 h-16 stroke-[1.5]" />
@@ -312,14 +323,14 @@ export default function LiderShopDashboard({ onSelectStatus, onGoToStreams, onGo
         <div className="relative overflow-hidden bg-white p-6 rounded-3xl border border-slate-200/90 shadow-2xs flex items-center justify-between">
           <div className="space-y-2 z-10">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest block">
-              To'lab berilgan
+              To&apos;lab berilgan
             </span>
             <div className="flex items-baseline space-x-1.5">
               <p className="text-3xl sm:text-4xl font-black tracking-tight text-emerald-600">
                 {Number(paidAmountVal).toLocaleString()}
               </p>
               <span className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
-                $
+                so&apos;m
               </span>
             </div>
             <p className="text-[10px] text-slate-400">Tasdiqlangan to'lovlar</p>

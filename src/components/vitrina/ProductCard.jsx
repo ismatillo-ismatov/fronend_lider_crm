@@ -82,7 +82,7 @@ export default function ProductCard({ product, onOrderClick, onDetailClick }) {
               Sotuv narxi
             </span>
             <span className="text-xl font-black text-slate-900 tracking-tight">
-              ${Number(product.price).toLocaleString()}
+              {Number(product.price).toLocaleString()} so&apos;m
             </span>
           </div>
 

@@ -282,7 +282,7 @@ export default function CourierPackagesAdminSection({ orders: propOrders = [] })
               {basePackagesList.length} ta
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Jarayonda: ${inTransitSum.toLocaleString()}
+              Jarayonda: {inTransitSum.toLocaleString()} so&apos;m
             </p>
           </div>
           <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center">
@@ -327,7 +327,7 @@ export default function CourierPackagesAdminSection({ orders: propOrders = [] })
             </span>
             <p className="text-2xl font-black mt-1">{deliveredCount} ta</p>
             <p className="text-[11px] text-emerald-100 mt-0.5">
-              Jami summa: ${deliveredSum.toLocaleString()}
+              Jami summa: {deliveredSum.toLocaleString()} so&apos;m
             </p>
           </div>
           <div className="w-11 h-11 rounded-2xl bg-white/15 text-white flex items-center justify-center">
@@ -484,7 +484,7 @@ export default function CourierPackagesAdminSection({ orders: propOrders = [] })
 
                       <td className="px-5 py-4">
                         <span className="font-black text-slate-900 text-sm">
-                          ${Number(order.price || 0).toLocaleString()}
+                          {Number(order.price || 0).toLocaleString()} so&apos;m
                         </span>
                         <p className="text-[11px] text-slate-500 font-medium">
                           {order.product_name || `Tovar #${order.product || "Noma'lum"}`}
